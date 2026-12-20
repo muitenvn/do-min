@@ -1,0 +1,343 @@
+package com.example.game.ui
+
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.game.engine.MinesweeperEngine
+import com.example.game.model.GameMode
+import com.example.game.model.GameState
+import com.example.game.texture.BoardTextureSpec
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+class BoardViewportController {
+  var scale by mutableFloatStateOf(1f)
+  var offsetX by mutableFloatStateOf(0f)
+  var offsetY by mutableFloatStateOf(0f)
+
+  fun reset() {
+    scale = 1f
+    offsetX = 0f
+    offsetY = 0f
+  }
+
+  fun zoomBy(factor: Float) {
+    scale = (scale * factor).coerceIn(1f, 3.2f)
+    if (scale <= 1.01f) {
+      offsetX = 0f
+      offsetY = 0f
+    }
+  }
+}
+
+@Composable
+fun MinesweeperBoardView(
+  state: GameState,
+  texture: BoardTextureSpec,
+  viewport: BoardViewportController,
+  holdDelayMs: Int,
+  tapToFlag: Boolean,
+  boardContentDescription: String,
+  onTapCell: (Int) -> Unit,
+  onLongPressCell: (Int) -> Unit,
+  onPressingChanged: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val viewConfig = LocalViewConfiguration.current
+  val density = LocalDensity.current
+  val numberPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+  val numberTypeface = remember { Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+
+  var pressedIndex by remember { mutableIntStateOf(-1) }
+  var holdProgress by remember { mutableFloatStateOf(0f) }
+  var chordHighlight by remember { mutableStateOf<Set<Int>>(emptySet()) }
+  val latestState by rememberUpdatedState(state)
+  val latestHoldDelayMs by rememberUpdatedState(holdDelayMs)
+  val latestTapToFlag by rememberUpdatedState(tapToFlag)
+  val latestOnTapCell by rememberUpdatedState(onTapCell)
+  val latestOnLongPressCell by rememberUpdatedState(onLongPressCell)
+  val latestOnPressingChanged by rememberUpdatedState(onPressingChanged)
+
+  val fogMask = remember(state.cells, state.config, state.lastRevealedIndex, state.mode, state.phase) {
+    if (state.mode == GameMode.FOG) {
+      MinesweeperEngine.computeFogMask(
+        cells = state.cells,
+        config = state.config,
+        lastRevealedIndex = state.lastRevealedIndex,
+        revealAll = state.isGameOver || !state.firstClickDone,
+      )
+    } else null
+  }
+
+  // Reset viewport when board dimensions change (e.g., mode/difficulty switch or new Endless wave)
+  LaunchedEffect(state.config.rows, state.config.cols, state.config.wave) {
+    viewport.reset()
+  }
+
+  val frameShape = if (texture.isRetroBevel) RoundedCornerShape(0.dp) else RoundedCornerShape(10.dp)
+
+  BoxWithConstraints(
+    modifier = modifier
+      .testTag("game_board")
+      .semantics { contentDescription = boardContentDescription }
+      .clip(frameShape)
+      .background(texture.boardInsetBg)
+      .border(width = 2.dp, color = texture.frameShadow, shape = frameShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    val containerW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+    val containerH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+    val cols = state.config.cols
+    val rows = state.config.rows
+
+    // Base cell size fits whole board inside container, with minimum readable floor for wide Expert boards
+    val fitTile = min(containerW / cols, containerH / rows)
+    val minReadablePx = with(density) { 26.dp.toPx() }
+    val baseTilePx = max(fitTile, minReadablePx)
+    val maxScale = max(3.2f, with(density) { 64.dp.toPx() } / baseTilePx)
+
+    fun clampOffsets(rawX: Float, rawY: Float, s: Float): Offset {
+      val bw = cols * baseTilePx * s
+      val bh = rows * baseTilePx * s
+      val maxX = max(0f, (bw - containerW) * 0.5f)
+      val maxY = max(0f, (bh - containerH) * 0.5f)
+      return Offset(rawX.coerceIn(-maxX, maxX), rawY.coerceIn(-maxY, maxY))
+    }
+
+    fun boardTopLeft(s: Float, ox: Float, oy: Float): Offset {
+      val bw = cols * baseTilePx * s
+      val bh = rows * baseTilePx * s
+      return Offset(
+        x = (containerW - bw) * 0.5f + ox,
+        y = (containerH - bh) * 0.5f + oy,
+      )
+    }
+
+    fun hitTest(pos: Offset): Int {
+      val origin = boardTopLeft(viewport.scale, viewport.offsetX, viewport.offsetY)
+      val effTile = baseTilePx * viewport.scale
+      val col = floor((pos.x - origin.x) / effTile).toInt()
+      val row = floor((pos.y - origin.y) / effTile).toInt()
+      return if (state.config.inBounds(row, col)) state.config.indexOf(row, col) else -1
+    }
+
+    // Clamp offsets when viewport changes via zoom buttons
+    LaunchedEffect(viewport.scale, containerW, containerH, cols, rows) {
+      val clamped = clampOffsets(viewport.offsetX, viewport.offsetY, viewport.scale.coerceIn(1f, maxScale))
+      viewport.offsetX = clamped.x
+      viewport.offsetY = clamped.y
+    }
+
+    Canvas(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(0.dp)
+        .pointerInput(state.config, containerW, containerH, baseTilePx) {
+          coroutineScope {
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false)
+              var didTransform = false
+              var didLongPress = false
+              val touchSlop = viewConfig.touchSlop
+              val startPos = down.position
+              val idxAtDown = hitTest(startPos)
+              val snapshotDown = latestState
+
+              // Highlight tile/neighbors immediately for crisp tactile feel
+              if (!snapshotDown.isGameOver && idxAtDown >= 0) {
+                pressedIndex = idxAtDown
+                latestOnPressingChanged(true)
+                val cell = snapshotDown.cells.getOrNull(idxAtDown)
+                if (cell != null && cell.isRevealed && cell.adjacentMines > 0) {
+                  chordHighlight = MinesweeperEngine.neighborIndices(snapshotDown.config, idxAtDown)
+                    .filter { !snapshotDown.cells[it].isRevealed && snapshotDown.cells[it].mark == com.example.game.model.CellMark.NONE }
+                    .toSet()
+                }
+              }
+
+              val cellAtDown = if (!snapshotDown.isGameOver && idxAtDown >= 0) {
+                snapshotDown.cells.getOrNull(idxAtDown)
+              } else null
+              val showHoldRing = cellAtDown != null && !cellAtDown.isRevealed && !cellAtDown.isDefused
+
+              val longPressJob = if (!snapshotDown.isGameOver && idxAtDown >= 0) {
+                launch {
+                  val targetMs = latestHoldDelayMs.coerceIn(180, 600).toLong()
+                  val ringDelayMs = 55L
+                  val startNanos = withFrameNanos { it }
+                  while (true) {
+                    val nowNanos = withFrameNanos { it }
+                    val elapsedMs = (nowNanos - startNanos) / 1_000_000L
+                    if (didTransform || latestState.isGameOver) {
+                      holdProgress = 0f
+                      return@launch
+                    }
+                    if (showHoldRing && elapsedMs > ringDelayMs) {
+                      holdProgress = ((elapsedMs - ringDelayMs).toFloat() / (targetMs - ringDelayMs).coerceAtLeast(1L))
+                        .coerceIn(0f, 1f)
+                    }
+                    if (elapsedMs >= targetMs) {
+                      didLongPress = true
+                      holdProgress = 0f
+                      pressedIndex = -1
+                      chordHighlight = emptySet()
+                      latestOnPressingChanged(false)
+                      latestOnLongPressCell(idxAtDown)
+                      return@launch
+                    }
+                  }
+                }
+              } else null
+
+              try {
+                while (true) {
+                  val event = awaitPointerEvent()
+                  val pressedChanges = event.changes.filter { it.pressed }
+                  if (pressedChanges.isEmpty()) break
+
+                  val pan = event.calculatePan()
+                  val zoom = event.calculateZoom()
+
+                  val multiTouch = pressedChanges.size > 1
+                  val totalDrag = if (pressedChanges.size == 1) {
+                    (pressedChanges[0].position - startPos).getDistance()
+                  } else touchSlop + 10f
+
+                  if (multiTouch || totalDrag > touchSlop || abs(zoom - 1f) > 0.02f) {
+                    if (!didTransform) {
+                      didTransform = true
+                      longPressJob?.cancel()
+                      holdProgress = 0f
+                      pressedIndex = -1
+                      chordHighlight = emptySet()
+                      latestOnPressingChanged(false)
+                    }
+                    val newScale = (viewport.scale * zoom).coerceIn(1f, maxScale)
+                    val clamped = clampOffsets(
+                      rawX = viewport.offsetX + pan.x,
+                      rawY = viewport.offsetY + pan.y,
+                      s = newScale,
+                    )
+                    viewport.scale = newScale
+                    viewport.offsetX = clamped.x
+                    viewport.offsetY = clamped.y
+                    event.changes.forEach { it.consume() }
+                  }
+                }
+              } finally {
+                longPressJob?.cancel()
+                holdProgress = 0f
+                pressedIndex = -1
+                chordHighlight = emptySet()
+                latestOnPressingChanged(false)
+              }
+
+              if (!didTransform && !didLongPress && !latestState.isGameOver && idxAtDown >= 0) {
+                latestOnTapCell(idxAtDown)
+              }
+            }
+          }
+        },
+    ) {
+      val effTile = baseTilePx * viewport.scale
+      val origin = boardTopLeft(viewport.scale, viewport.offsetX, viewport.offsetY)
+
+      // Viewport culling so even huge 30x30 boards render at 60fps
+      val startCol = max(0, floor((-origin.x) / effTile).toInt() - 1)
+      val endCol = min(cols - 1, floor((size.width - origin.x) / effTile).toInt() + 1)
+      val startRow = max(0, floor((-origin.y) / effTile).toInt() - 1)
+      val endRow = min(rows - 1, floor((size.height - origin.y) / effTile).toInt() + 1)
+
+      val hint = state.hint
+      for (r in startRow..endRow) {
+        val y = origin.y + r * effTile
+        for (c in startCol..endCol) {
+          val idx = r * cols + c
+          val cell = state.cells[idx]
+          val x = origin.x + c * effTile
+          drawMinesweeperTile(
+            cell = cell,
+            row = r,
+            col = c,
+            topLeft = Offset(x, y),
+            tileSize = effTile,
+            texture = texture,
+            isPressed = idx == pressedIndex,
+            isChordHighlight = idx in chordHighlight,
+            isFogged = fogMask != null && !fogMask[idx],
+            hintKind = if (hint != null && hint.index == idx) hint.kind else null,
+            numberPaint = numberPaint,
+            numberTypeface = numberTypeface,
+          )
+        }
+      }
+
+      // Draw crisp radial hold-progress ring directly over the held tile
+      if (pressedIndex in state.cells.indices && holdProgress > 0f) {
+        val hr = state.config.rowOf(pressedIndex)
+        val hc = state.config.colOf(pressedIndex)
+        val cx = origin.x + (hc + 0.5f) * effTile
+        val cy = origin.y + (hr + 0.5f) * effTile
+        val radius = effTile * 0.62f
+        val ringStroke = (effTile * 0.12f).coerceIn(3.5f, 7.5f)
+        val ringColor = if (latestTapToFlag) Color(0xFF27D884) else Color(0xFFE3B341)
+        drawCircle(
+          color = Color(0x55000000),
+          radius = radius,
+          center = Offset(cx, cy),
+          style = Stroke(width = ringStroke),
+        )
+        drawArc(
+          color = ringColor,
+          startAngle = -90f,
+          sweepAngle = 360f * holdProgress,
+          useCenter = false,
+          topLeft = Offset(cx - radius, cy - radius),
+          size = Size(radius * 2f, radius * 2f),
+          style = Stroke(width = ringStroke, cap = StrokeCap.Round),
+        )
+      }
+    }
+  }
+}

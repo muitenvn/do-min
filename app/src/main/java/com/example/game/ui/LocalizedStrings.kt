@@ -1,0 +1,73 @@
+package com.example.game.ui
+
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import com.example.R
+import com.example.game.model.Difficulty
+import com.example.game.model.GameMode
+import java.util.Locale
+
+val LocalAppResources = staticCompositionLocalOf<Resources> {
+  error("LocalAppResources not provided")
+}
+
+@Composable
+fun ProvideAppLanguage(
+  languageCode: String,
+  content: @Composable () -> Unit,
+) {
+  val baseContext = LocalContext.current
+  val localizedResources = remember(baseContext, languageCode) {
+    createLocalizedResources(baseContext, languageCode)
+  }
+  CompositionLocalProvider(LocalAppResources provides localizedResources) {
+    content()
+  }
+}
+
+private fun createLocalizedResources(context: Context, languageCode: String): Resources {
+  val locale = Locale.forLanguageTag(if (languageCode == "en") "en" else "vi")
+  val config = Configuration(context.resources.configuration).apply {
+    setLocale(locale)
+  }
+  return context.createConfigurationContext(config).resources
+}
+
+@Composable
+fun str(@StringRes id: Int): String = LocalAppResources.current.getString(id)
+
+@Composable
+fun str(@StringRes id: Int, vararg formatArgs: Any): String =
+  LocalAppResources.current.getString(id, *formatArgs)
+
+fun GameMode.titleRes(): Int = when (this) {
+  GameMode.CLASSIC -> R.string.mode_classic_title
+  GameMode.NO_GUESS -> R.string.mode_no_guess_title
+  GameMode.TIMED -> R.string.mode_timed_title
+  GameMode.FOG -> R.string.mode_fog_title
+  GameMode.LIVES -> R.string.mode_lives_title
+  GameMode.ENDLESS -> R.string.mode_endless_title
+}
+
+fun GameMode.descRes(): Int = when (this) {
+  GameMode.CLASSIC -> R.string.mode_classic_desc
+  GameMode.NO_GUESS -> R.string.mode_no_guess_desc
+  GameMode.TIMED -> R.string.mode_timed_desc
+  GameMode.FOG -> R.string.mode_fog_desc
+  GameMode.LIVES -> R.string.mode_lives_desc
+  GameMode.ENDLESS -> R.string.mode_endless_desc
+}
+
+fun Difficulty.titleRes(): Int = when (this) {
+  Difficulty.EASY -> R.string.diff_easy
+  Difficulty.MEDIUM -> R.string.diff_medium
+  Difficulty.HARD -> R.string.diff_hard
+  Difficulty.CUSTOM -> R.string.diff_custom
+}

@@ -1,0 +1,132 @@
+<resources>
+    <string name="app_name">Minesweeper</string>
+
+    <!-- Main Top Bar & Actions -->
+    <string name="action_modes">Modes</string>
+    <string name="action_textures">Texture</string>
+    <string name="action_stats">Records</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_new_game">New Game</string>
+    <string name="action_reveal">Reveal</string>
+    <string name="action_flag">Flag</string>
+    <string name="action_fit">Fit</string>
+    <string name="action_zoom_in">Zoom in</string>
+    <string name="action_zoom_out">Zoom out</string>
+    <string name="action_hint">Hint</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_start_game">Play</string>
+    <string name="action_next_wave">Next Wave</string>
+    <string name="action_reset_stats">Clear Records</string>
+    <string name="action_confirm">Confirm</string>
+
+    <!-- Game Status -->
+    <string name="status_ready">Tap a tile to start</string>
+    <string name="status_playing">Sweeping…</string>
+    <string name="status_won">Victory!</string>
+    <string name="status_lost_mine">Boom! Hit a mine</string>
+    <string name="status_lost_time">Time up!</string>
+    <string name="status_generating">Building logic board…</string>
+    <string name="status_lives_label">Lives: %1$d/%2$d</string>
+    <string name="status_wave_label">Wave %1$d</string>
+    <string name="status_no_guess_verified">No-Guess 100%</string>
+    <string name="status_new_record">New Record!</string>
+    <string name="status_hint_none">No guaranteed move found</string>
+    <string name="status_hint_safe">Safe tile highlighted</string>
+    <string name="status_hint_mine">Guaranteed mine highlighted</string>
+    <string name="status_hit_shield">Lost 1 life! Mine defused</string>
+    <string name="status_victory_summary">Cleared in %1$d seconds</string>
+    <string name="status_wave_summary">Wave %1$d cleared (%2$d×%3$d, %4$d mines)</string>
+    <string name="status_loss_summary">Opened %1$d / %2$d safe tiles</string>
+    <string name="status_wave_record">Best wave: %1$d</string>
+
+    <!-- Modes -->
+    <string name="mode_classic_title">Classic</string>
+    <string name="mode_classic_desc">Standard Windows rules with a guaranteed safe opening.</string>
+    <string name="mode_no_guess_title">No-Guess</string>
+    <string name="mode_no_guess_desc">Every board is verified solvable by pure logic.</string>
+    <string name="mode_timed_title">Time Attack</string>
+    <string name="mode_timed_desc">Clear the field before the countdown hits zero.</string>
+    <string name="mode_fog_title">Fog of War</string>
+    <string name="mode_fog_desc">Only tiles near revealed areas stay brightly visible.</string>
+    <string name="mode_lives_title">Survival (3 Lives)</string>
+    <string name="mode_lives_desc">Three shields let you survive two accidental mines.</string>
+    <string name="mode_endless_title">Endless Chain</string>
+    <string name="mode_endless_desc">Clear progressive waves with growing boards and mines.</string>
+
+    <!-- Difficulties -->
+    <string name="diff_easy">Easy</string>
+    <string name="diff_medium">Medium</string>
+    <string name="diff_hard">Hard</string>
+    <string name="diff_custom">Custom</string>
+    <string name="diff_board_meta">%1$d×%2$d • %3$d mines</string>
+    <string name="diff_board_meta_time">%1$d×%2$d • %3$d mines • %4$ds</string>
+    <string name="custom_width">Width: %1$d</string>
+    <string name="custom_height">Height: %1$d</string>
+    <string name="custom_mines">Mines: %1$d</string>
+    <string name="custom_density">Mine density: %1$d%%</string>
+
+    <!-- Textures -->
+    <string name="texture_classic_title">Classic 95</string>
+    <string name="texture_classic_desc">3D beveled silver tiles, red LCD digits, and retro smiley.</string>
+    <string name="texture_tonal_title">Tonal Dark</string>
+    <string name="texture_tonal_desc">Crisp flat midnight green designed for long sessions.</string>
+    <string name="texture_blueprint_title">Blueprint</string>
+    <string name="texture_blueprint_desc">Drafting blue sheet with chalk hairlines and markers.</string>
+    <string name="texture_wood_title">Warm Wood</string>
+    <string name="texture_wood_desc">Walnut frame, oak-grain tiles, and linen parchment.</string>
+    <string name="texture_paper_title">Sandstone</string>
+    <string name="texture_paper_desc">Bright minimalist stone palette for crisp daylight clarity.</string>
+    <string name="texture_crt_title">Retro CRT</string>
+    <string name="texture_crt_desc">Monochrome phosphor terminal look from the 80s.</string>
+    <string name="texture_active_badge">Active</string>
+
+    <!-- Settings -->
+    <string name="setting_question_mark">Question mark (?)</string>
+    <string name="setting_question_mark_desc">Cycle marks: Flag → ? → Empty</string>
+    <string name="setting_haptics">Haptic feedback</string>
+    <string name="setting_haptics_desc">Subtle vibration on reveal, flag, and blast</string>
+    <string name="setting_sound">Retro sound</string>
+    <string name="setting_sound_desc">Soft click and alert tones while playing</string>
+    <string name="setting_chord">Number chording</string>
+    <string name="setting_chord_desc">Tap a number once adjacent flags match its count</string>
+    <string name="setting_smart_auto_flag">Smart auto-flag</string>
+    <string name="setting_smart_auto_flag_desc">Tap a number when hidden neighbors equal remaining mines to flag them</string>
+    <string name="setting_gesture_scheme">Gesture mode</string>
+    <string name="gesture_tap_reveal">Tap: Open • Hold: Flag</string>
+    <string name="gesture_tap_flag">Tap: Flag • Hold: Open</string>
+    <string name="gesture_flip_hint">Tap to swap tap and hold actions</string>
+    <string name="setting_hold_speed">Hold speed</string>
+    <string name="hold_fast">Fast</string>
+    <string name="hold_medium">Medium</string>
+    <string name="hold_standard">Standard</string>
+    <string name="status_auto_flagged">Auto-flagged %1$d mines</string>
+    <string name="setting_language">Language</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_en">English</string>
+    <string name="confirm_restart_title">Start a new game?</string>
+    <string name="confirm_restart_desc">Your current progress on this board will be replaced.</string>
+    <string name="confirm_reset_stats_title">Clear all records?</string>
+    <string name="confirm_reset_stats_desc">This removes all saved wins, losses, and best times on this device.</string>
+
+    <!-- Stats -->
+    <string name="stats_empty">No wins yet.\nFinish a board to save your first record!</string>
+    <string name="stats_best_time">Best</string>
+    <string name="stats_win_rate">Win rate</string>
+    <string name="stats_played">Played</string>
+    <string name="stats_won">Won</string>
+    <string name="stats_seconds">%1$ds</string>
+    <string name="stats_dash">—</string>
+    <string name="stats_best_wave">Best wave</string>
+    <string name="stats_wave_value">Wave %1$d</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_mines_remaining">Mines remaining: %1$d</string>
+    <string name="cd_timer">Timer: %1$d seconds</string>
+    <string name="cd_smiley_reset">Game status, tap to start a new game</string>
+    <string name="cd_board">Minesweeper board %1$d columns by %2$d rows</string>
+    <string name="cd_texture_preview">Preview of %1$s texture</string>
+    <string name="cd_lives_remaining">%1$d lives remaining</string>
+    <string name="cd_tip_controls">Tip: Long-press to flag quickly. Pinch with two fingers to zoom and pan.</string>
+</resources>

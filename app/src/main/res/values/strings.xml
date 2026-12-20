@@ -1,0 +1,132 @@
+<resources>
+    <string name="app_name">Dò Mìn</string>
+
+    <!-- Main Top Bar & Actions -->
+    <string name="action_modes">Chế độ</string>
+    <string name="action_textures">Texture</string>
+    <string name="action_stats">Kỷ lục</string>
+    <string name="action_settings">Cài đặt</string>
+    <string name="action_new_game">Ván mới</string>
+    <string name="action_reveal">Mở ô</string>
+    <string name="action_flag">Cắm cờ</string>
+    <string name="action_fit">Vừa khung</string>
+    <string name="action_zoom_in">Phóng to</string>
+    <string name="action_zoom_out">Thu nhỏ</string>
+    <string name="action_hint">Gợi ý</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_cancel">Huỷ</string>
+    <string name="action_apply">Áp dụng</string>
+    <string name="action_start_game">Bắt đầu</string>
+    <string name="action_next_wave">Màn tiếp theo</string>
+    <string name="action_reset_stats">Xoá kỷ lục</string>
+    <string name="action_confirm">Xác nhận</string>
+
+    <!-- Game Status -->
+    <string name="status_ready">Chạm ô để bắt đầu</string>
+    <string name="status_playing">Đang dò mìn</string>
+    <string name="status_won">Chiến thắng!</string>
+    <string name="status_lost_mine">Trúng mìn!</string>
+    <string name="status_lost_time">Hết giờ!</string>
+    <string name="status_generating">Đang tạo bàn logic…</string>
+    <string name="status_lives_label">Mạng: %1$d/%2$d</string>
+    <string name="status_wave_label">Màn %1$d</string>
+    <string name="status_no_guess_verified">Logic 100%</string>
+    <string name="status_new_record">Kỷ lục mới!</string>
+    <string name="status_hint_none">Chưa tìm được ô chắc chắn</string>
+    <string name="status_hint_safe">Ô an toàn đã được đánh dấu</string>
+    <string name="status_hint_mine">Đã đánh dấu vị trí mìn chắc chắn</string>
+    <string name="status_hit_shield">Mất 1 mạng! Đã vô hiệu hoá mìn</string>
+    <string name="status_victory_summary">Hoàn thành trong %1$d giây</string>
+    <string name="status_wave_summary">Vượt màn %1$d (%2$d×%3$d, %4$d mìn)</string>
+    <string name="status_loss_summary">Đã mở %1$d / %2$d ô an toàn</string>
+    <string name="status_wave_record">Màn cao nhất: %1$d</string>
+
+    <!-- Modes -->
+    <string name="mode_classic_title">Cổ điển</string>
+    <string name="mode_classic_desc">Luật Windows chuẩn, lần mở đầu luôn an toàn.</string>
+    <string name="mode_no_guess_title">Không đoán</string>
+    <string name="mode_no_guess_desc">Mọi bàn đều giải được bằng logic, không cần may rủi.</string>
+    <string name="mode_timed_title">Tính giờ</string>
+    <string name="mode_timed_desc">Hoàn thành trước khi đồng hồ đếm ngược về 0.</string>
+    <string name="mode_fog_title">Sương mù</string>
+    <string name="mode_fog_desc">Chỉ nhìn rõ các ô quanh vùng đã mở.</string>
+    <string name="mode_lives_title">Sinh tồn (3 mạng)</string>
+    <string name="mode_lives_desc">Có 3 lá chắn, chạm mìn mất 1 mạng thay vì thua ngay.</string>
+    <string name="mode_endless_title">Liên hoàn</string>
+    <string name="mode_endless_desc">Vượt từng màn tăng dần kích thước và số mìn.</string>
+
+    <!-- Difficulties -->
+    <string name="diff_easy">Dễ</string>
+    <string name="diff_medium">Trung bình</string>
+    <string name="diff_hard">Khó</string>
+    <string name="diff_custom">Tuỳ chỉnh</string>
+    <string name="diff_board_meta">%1$d×%2$d • %3$d mìn</string>
+    <string name="diff_board_meta_time">%1$d×%2$d • %3$d mìn • %4$ds</string>
+    <string name="custom_width">Chiều rộng: %1$d</string>
+    <string name="custom_height">Chiều cao: %1$d</string>
+    <string name="custom_mines">Số mìn: %1$d</string>
+    <string name="custom_density">Mật độ mìn: %1$d%%</string>
+
+    <!-- Textures -->
+    <string name="texture_classic_title">Cổ điển 95</string>
+    <string name="texture_classic_desc">Viền nổi 3D xám bạc, LCD đỏ và mặt cười huyền thoại.</string>
+    <string name="texture_tonal_title">Phẳng tối</string>
+    <string name="texture_tonal_desc">Xanh đêm phẳng sắc nét, dễ nhìn khi chơi lâu.</string>
+    <string name="texture_blueprint_title">Bản vẽ</string>
+    <string name="texture_blueprint_desc">Nền xanh kỹ thuật với lưới kẻ trắng và ký hiệu đo đạc.</string>
+    <string name="texture_wood_title">Gỗ ấm</string>
+    <string name="texture_wood_desc">Khung gỗ óc chó, ô vân gỗ sồi và nền giấy ngà.</string>
+    <string name="texture_paper_title">Đá sáng</string>
+    <string name="texture_paper_desc">Màu kem tối giản, tương phản cao ngoài trời sáng.</string>
+    <string name="texture_crt_title">CRT cổ</string>
+    <string name="texture_crt_desc">Màn hình xanh phosphor kiểu máy tính thập niên 80.</string>
+    <string name="texture_active_badge">Đang dùng</string>
+
+    <!-- Settings -->
+    <string name="setting_question_mark">Dấu hỏi (?)</string>
+    <string name="setting_question_mark_desc">Chu trình cắm cờ: Cờ → ? → Trống</string>
+    <string name="setting_haptics">Rung phản hồi</string>
+    <string name="setting_haptics_desc">Rung nhẹ khi mở ô, cắm cờ hoặc chạm mìn</string>
+    <string name="setting_sound">Âm thanh retro</string>
+    <string name="setting_sound_desc">Tiếng click và cảnh báo nhẹ khi chơi</string>
+    <string name="setting_chord">Nhấn số để mở nhanh</string>
+    <string name="setting_chord_desc">Chạm vào số khi đã đủ cờ xung quanh</string>
+    <string name="setting_smart_auto_flag">Tự cắm cờ khi chạm số</string>
+    <string name="setting_smart_auto_flag_desc">Chạm số khi ô ẩn vừa bằng số mìn còn lại sẽ tự cắm cờ</string>
+    <string name="setting_gesture_scheme">Kiểu điều khiển</string>
+    <string name="gesture_tap_reveal">Chạm: Mở • Giữ: Cờ</string>
+    <string name="gesture_tap_flag">Chạm: Cờ • Giữ: Mở</string>
+    <string name="gesture_flip_hint">Chạm để đảo thao tác chạm / nhấn giữ</string>
+    <string name="setting_hold_speed">Tốc độ nhấn giữ</string>
+    <string name="hold_fast">Nhanh</string>
+    <string name="hold_medium">Vừa</string>
+    <string name="hold_standard">Chuẩn</string>
+    <string name="status_auto_flagged">Đã tự cắm %1$d cờ</string>
+    <string name="setting_language">Ngôn ngữ</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_en">English</string>
+    <string name="confirm_restart_title">Bắt đầu ván mới?</string>
+    <string name="confirm_restart_desc">Ván hiện tại đang chơi dở sẽ bị thay thế.</string>
+    <string name="confirm_reset_stats_title">Xoá toàn bộ kỷ lục?</string>
+    <string name="confirm_reset_stats_desc">Thao tác này sẽ xoá sạch thống kê thắng/thua và thời gian tốt nhất trên máy.</string>
+
+    <!-- Stats -->
+    <string name="stats_empty">Chưa có ván thắng nào.\nHãy hoàn thành một ván để lưu kỷ lục!</string>
+    <string name="stats_best_time">Tốt nhất</string>
+    <string name="stats_win_rate">Tỉ lệ thắng</string>
+    <string name="stats_played">Đã chơi</string>
+    <string name="stats_won">Thắng</string>
+    <string name="stats_seconds">%1$ds</string>
+    <string name="stats_dash">—</string>
+    <string name="stats_best_wave">Màn xa nhất</string>
+    <string name="stats_wave_value">Màn %1$d</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_mines_remaining">Số mìn còn lại: %1$d</string>
+    <string name="cd_timer">Thời gian: %1$d giây</string>
+    <string name="cd_smiley_reset">Trạng thái ván chơi, chạm để bắt đầu ván mới</string>
+    <string name="cd_board">Bàn cờ dò mìn %1$d cột, %2$d hàng</string>
+    <string name="cd_texture_preview">Xem trước texture %1$s</string>
+    <string name="cd_lives_remaining">Còn %1$d mạng</string>
+    <string name="cd_tip_controls">Mẹo: Nhấn giữ để cắm cờ nhanh. Hai ngón tay để phóng to và kéo bàn cờ.</string>
+</resources>

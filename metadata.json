@@ -1,0 +1,6 @@
+{
+  "name": "Dò Mìn",
+  "description": "Trò chơi dò mìn nhiều chế độ (Cổ điển, Không đoán, Tính giờ, Sương mù, Sinh tồn, Liên hoàn) và nhiều bộ texture bàn cờ bao gồm Cổ điển 95.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
