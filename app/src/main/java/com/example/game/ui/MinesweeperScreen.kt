@@ -1,6 +1,9 @@
 package com.example.game.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,15 +17,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -30,9 +32,10 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material.icons.rounded.Favorite
@@ -40,6 +43,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,23 +59,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.model.GameMode
 import com.example.game.model.GamePhase
 import com.example.game.model.HintKind
 import com.example.game.model.StatusEvent
-import com.example.game.model.ToolMode
-import com.example.game.texture.BoardTextureId
 import com.example.game.texture.BoardTextureSpec
 import com.example.game.texture.BoardTextures
 import com.example.game.viewmodel.ActiveDialog
@@ -80,10 +83,8 @@ import com.example.game.viewmodel.MinesweeperViewModel
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ShellAccent
 import com.example.ui.theme.ShellBg
-import com.example.ui.theme.ShellBorder
 import com.example.ui.theme.ShellCyan
 import com.example.ui.theme.ShellDanger
-import com.example.ui.theme.ShellSelected
 import com.example.ui.theme.ShellSurface
 import com.example.ui.theme.ShellSurface2
 import com.example.ui.theme.ShellTextMuted
@@ -91,6 +92,7 @@ import com.example.ui.theme.ShellTextPrimary
 import com.example.ui.theme.ShellTextSecondary
 import com.example.ui.theme.ShellWarning
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 @Composable
 fun MinesweeperScreen(
@@ -118,7 +120,7 @@ fun MinesweeperScreen(
     haptics.performHapticFeedback(type)
   }
 
-  // Transient status banner for hints / shield hits
+  // Transient floating pill for hints / auto-flag / shield hits
   LaunchedEffect(uiState.toastEventId) {
     if (uiState.toastEventId == 0L) return@LaunchedEffect
     visibleBannerEvent = uiState.game.lastToastEvent
@@ -131,6 +133,18 @@ fun MinesweeperScreen(
     BackHandler { viewModel.dismissDialog() }
   }
 
+  val g = uiState.game
+  val timerValue = if (g.mode == GameMode.TIMED) g.remainingSeconds else g.elapsedSeconds
+  val isTimerWarning = g.mode == GameMode.TIMED && !g.isGameOver && g.remainingSeconds <= 10
+  val smileyMood = when {
+    g.phase == GamePhase.WON -> SmileyMood.WIN
+    g.phase == GamePhase.LOST_MINE || g.phase == GamePhase.LOST_TIME -> SmileyMood.DEAD
+    isBoardPressed -> SmileyMood.WORRIED
+    else -> SmileyMood.HAPPY
+  }
+  val showZoomControls = viewport.scale > 1.05f || g.config.cols >= 20 || g.config.rows >= 20
+  val hintEnabled = g.firstClickDone && !g.isGameOver
+
   Scaffold(
     modifier = Modifier.fillMaxSize(),
     containerColor = ShellBg,
@@ -139,103 +153,81 @@ fun MinesweeperScreen(
     BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
-        .padding(innerPadding),
+        .padding(innerPadding)
+        .padding(8.dp),
     ) {
-      val isWide = maxWidth >= 700.dp
+      val isLandscape = maxWidth >= 700.dp || maxWidth > maxHeight
 
-      if (isWide) {
+      if (isLandscape) {
         Row(
-          modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Column(
+          BoardStage(
+            uiState = uiState,
+            texture = texture,
+            viewport = viewport,
+            bannerEvent = visibleBannerEvent,
+            showZoomControls = showZoomControls,
+            onPressingChanged = { isBoardPressed = it },
+            viewModel = viewModel,
             modifier = Modifier
               .weight(1f)
               .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            BoardFrameContainer(
-              uiState = uiState,
-              texture = texture,
-              viewport = viewport,
-              isBoardPressed = isBoardPressed,
-              onPressingChanged = { isBoardPressed = it },
-              viewModel = viewModel,
-              modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            )
-          }
-          Column(
-            modifier = Modifier
-              .widthIn(min = 260.dp, max = 300.dp)
-              .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            TopHeaderBar(
-              textureTitle = str(uiState.settings.textureId.titleRes),
-              onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
-              onOpenTextures = { viewModel.openDialog(ActiveDialog.TEXTURES) },
-              onOpenStats = { viewModel.openDialog(ActiveDialog.STATS) },
-              onOpenSettings = { viewModel.openDialog(ActiveDialog.SETTINGS) },
-            )
-            ModeStatusStrip(
-              uiState = uiState,
-              bannerEvent = visibleBannerEvent,
-              onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
-            )
-            // Quick Texture Switcher Panel for wide tablets/foldables
-            Text(
-              text = str(R.string.action_textures),
-              style = MaterialTheme.typography.labelMedium,
-              color = ShellTextSecondary,
-              modifier = Modifier.padding(top = 4.dp, start = 4.dp),
-            )
-            QuickTextureRow(
-              activeId = uiState.settings.textureId,
-              onSelect = viewModel::selectTexture,
-            )
-            Spacer(Modifier.weight(1f))
-            BottomControlDeck(
-              tapToFlag = uiState.settings.tapToFlag,
-              hintEnabled = uiState.game.firstClickDone && !uiState.game.isGameOver,
-              canZoomOut = viewport.scale > 1.05f,
-              onToggleGesture = viewModel::toggleGestureScheme,
-              onHint = viewModel::requestHint,
-              onZoomOut = { viewport.zoomBy(0.8f) },
-              onZoomIn = { viewport.zoomBy(1.25f) },
-              onFit = { viewport.reset() },
-            )
-          }
+          )
+          LandscapeSideRail(
+            minesRemaining = g.minesRemaining,
+            timerSeconds = timerValue,
+            isTimerWarning = isTimerWarning,
+            mode = g.mode,
+            livesRemaining = g.livesRemaining,
+            maxLives = g.config.maxLives,
+            wave = g.config.wave,
+            smileyMood = smileyMood,
+            texture = texture,
+            tapToFlag = uiState.settings.tapToFlag,
+            hintEnabled = hintEnabled,
+            onResetClick = { viewModel.requestRestart(requireConfirmIfActive = true) },
+            onToggleGesture = viewModel::toggleGestureScheme,
+            onHint = viewModel::requestHint,
+            onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
+            onOpenTextures = { viewModel.openDialog(ActiveDialog.TEXTURES) },
+            onOpenStats = { viewModel.openDialog(ActiveDialog.STATS) },
+            onOpenSettings = { viewModel.openDialog(ActiveDialog.SETTINGS) },
+          )
         }
       } else {
         Column(
-          modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+          modifier = Modifier.fillMaxSize(),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          TopHeaderBar(
-            textureTitle = str(uiState.settings.textureId.titleRes),
+          MinimalTopBar(
+            minesRemaining = g.minesRemaining,
+            timerSeconds = timerValue,
+            isTimerWarning = isTimerWarning,
+            smileyMood = smileyMood,
+            texture = texture,
+            onResetClick = { viewModel.requestRestart(requireConfirmIfActive = true) },
             onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
             onOpenTextures = { viewModel.openDialog(ActiveDialog.TEXTURES) },
             onOpenStats = { viewModel.openDialog(ActiveDialog.STATS) },
             onOpenSettings = { viewModel.openDialog(ActiveDialog.SETTINGS) },
           )
 
-          ModeStatusStrip(
-            uiState = uiState,
-            bannerEvent = visibleBannerEvent,
-            onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
+          ContextualModeBadge(
+            mode = g.mode,
+            livesRemaining = g.livesRemaining,
+            maxLives = g.config.maxLives,
+            wave = g.config.wave,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
           )
 
-          BoardFrameContainer(
+          BoardStage(
             uiState = uiState,
             texture = texture,
             viewport = viewport,
-            isBoardPressed = isBoardPressed,
+            bannerEvent = visibleBannerEvent,
+            showZoomControls = showZoomControls,
             onPressingChanged = { isBoardPressed = it },
             viewModel = viewModel,
             modifier = Modifier
@@ -243,15 +235,11 @@ fun MinesweeperScreen(
               .fillMaxWidth(),
           )
 
-          BottomControlDeck(
+          MinimalBottomBar(
             tapToFlag = uiState.settings.tapToFlag,
-            hintEnabled = uiState.game.firstClickDone && !uiState.game.isGameOver,
-            canZoomOut = viewport.scale > 1.05f,
+            hintEnabled = hintEnabled,
             onToggleGesture = viewModel::toggleGestureScheme,
             onHint = viewModel::requestHint,
-            onZoomOut = { viewport.zoomBy(0.8f) },
-            onZoomIn = { viewport.zoomBy(1.25f) },
-            onFit = { viewport.reset() },
             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
           )
         }
@@ -259,19 +247,19 @@ fun MinesweeperScreen(
     }
   }
 
-  // Adaptive Modal Dialogs
+  // Adaptive Modal Dialogs & Live Bottom Sheet
   when (uiState.activeDialog) {
     ActiveDialog.NONE -> Unit
     ActiveDialog.MODES -> ModesDialog(
-      currentMode = uiState.game.mode,
-      currentDifficulty = uiState.game.difficulty,
+      currentMode = g.mode,
+      currentDifficulty = g.difficulty,
       currentCustom = uiState.settings.customConfig,
       onStartMode = { mode, diff, custom ->
         viewModel.startNewGame(mode, diff, custom, wave = 1)
       },
       onDismiss = viewModel::dismissDialog,
     )
-    ActiveDialog.TEXTURES -> TexturesDialog(
+    ActiveDialog.TEXTURES -> TexturePickerSheet(
       activeTexture = uiState.settings.textureId,
       onSelectTexture = viewModel::selectTexture,
       onDismiss = viewModel::dismissDialog,
@@ -311,7 +299,7 @@ fun MinesweeperScreen(
       onDismiss = viewModel::dismissDialog,
     )
     ActiveDialog.RESULT_SUMMARY -> ResultSummaryDialog(
-      game = uiState.game,
+      game = g,
       bestWave = uiState.bestWave,
       onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
       onNextWave = viewModel::startNextWave,
@@ -322,248 +310,388 @@ fun MinesweeperScreen(
 }
 
 @Composable
-private fun TopHeaderBar(
-  textureTitle: String,
+private fun MinimalTopBar(
+  minesRemaining: Int,
+  timerSeconds: Int,
+  isTimerWarning: Boolean,
+  smileyMood: SmileyMood,
+  texture: BoardTextureSpec,
+  onResetClick: () -> Unit,
   onOpenModes: () -> Unit,
   onOpenTextures: () -> Unit,
   onOpenStats: () -> Unit,
   onOpenSettings: () -> Unit,
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = 52.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = str(R.string.app_name),
-        style = MaterialTheme.typography.titleLarge,
+    // Symmetric left spacer so smiley sits dead-center
+    Spacer(Modifier.width(48.dp))
+
+    Box(
+      modifier = Modifier.weight(1f),
+      contentAlignment = Alignment.Center,
+    ) {
+      MonoCounter(
+        value = minesRemaining,
+        icon = Icons.Outlined.Flag,
         color = ShellTextPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        contentDescription = str(R.string.cd_mines_remaining, minesRemaining),
+        testTag = "mine_counter",
       )
-      Text(
-        text = textureTitle,
-        style = MaterialTheme.typography.labelSmall,
-        color = ShellAccent,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    }
+
+    RetroSmileyButton(
+      mood = smileyMood,
+      texture = texture,
+      contentDescription = str(R.string.cd_smiley_reset),
+      onClick = onResetClick,
+    )
+
+    Box(
+      modifier = Modifier.weight(1f),
+      contentAlignment = Alignment.Center,
+    ) {
+      MonoCounter(
+        value = timerSeconds,
+        icon = Icons.Outlined.Timer,
+        color = if (isTimerWarning) ShellWarning else ShellTextPrimary,
+        contentDescription = str(R.string.cd_timer, timerSeconds),
+        testTag = "timer_counter",
+      )
+    }
+
+    OverflowMenuButton(
+      onOpenModes = onOpenModes,
+      onOpenTextures = onOpenTextures,
+      onOpenStats = onOpenStats,
+      onOpenSettings = onOpenSettings,
+    )
+  }
+}
+
+@Composable
+private fun LandscapeSideRail(
+  minesRemaining: Int,
+  timerSeconds: Int,
+  isTimerWarning: Boolean,
+  mode: GameMode,
+  livesRemaining: Int,
+  maxLives: Int,
+  wave: Int,
+  smileyMood: SmileyMood,
+  texture: BoardTextureSpec,
+  tapToFlag: Boolean,
+  hintEnabled: Boolean,
+  onResetClick: () -> Unit,
+  onToggleGesture: () -> Unit,
+  onHint: () -> Unit,
+  onOpenModes: () -> Unit,
+  onOpenTextures: () -> Unit,
+  onOpenStats: () -> Unit,
+  onOpenSettings: () -> Unit,
+) {
+  val gestureAccent = if (tapToFlag) ShellWarning else ShellAccent
+
+  Column(
+    modifier = Modifier
+      .width(96.dp)
+      .fillMaxHeight()
+      .padding(vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    MonoCounter(
+      value = minesRemaining,
+      icon = Icons.Outlined.Flag,
+      color = ShellTextPrimary,
+      contentDescription = str(R.string.cd_mines_remaining, minesRemaining),
+      testTag = "mine_counter",
+    )
+
+    RetroSmileyButton(
+      mood = smileyMood,
+      texture = texture,
+      contentDescription = str(R.string.cd_smiley_reset),
+      onClick = onResetClick,
+    )
+
+    MonoCounter(
+      value = timerSeconds,
+      icon = Icons.Outlined.Timer,
+      color = if (isTimerWarning) ShellWarning else ShellTextPrimary,
+      contentDescription = str(R.string.cd_timer, timerSeconds),
+      testTag = "timer_counter",
+    )
+
+    ContextualModeBadge(
+      mode = mode,
+      livesRemaining = livesRemaining,
+      maxLives = maxLives,
+      wave = wave,
+    )
+
+    Spacer(Modifier.weight(1f))
+
+    IconButton(
+      onClick = onHint,
+      enabled = hintEnabled,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .background(ShellSurface)
+        .testTag("action_hint_button"),
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.Lightbulb,
+        contentDescription = str(R.string.action_hint),
+        tint = if (hintEnabled) ShellCyan else ShellTextMuted,
+        modifier = Modifier.size(22.dp),
       )
     }
 
     IconButton(
-      onClick = onOpenModes,
-      modifier = Modifier.testTag("header_modes_button"),
+      onClick = onToggleGesture,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .background(gestureAccent.copy(alpha = 0.17f))
+        .testTag("gesture_flip_pill"),
     ) {
       Icon(
-        imageVector = Icons.Outlined.GridView,
-        contentDescription = str(R.string.action_modes),
+        imageVector = if (tapToFlag) Icons.Rounded.Flag else Icons.Rounded.TouchApp,
+        contentDescription = if (tapToFlag) {
+          str(R.string.gesture_tap_flag)
+        } else {
+          str(R.string.gesture_tap_reveal)
+        },
+        tint = gestureAccent,
+        modifier = Modifier.size(22.dp),
+      )
+    }
+
+    OverflowMenuButton(
+      onOpenModes = onOpenModes,
+      onOpenTextures = onOpenTextures,
+      onOpenStats = onOpenStats,
+      onOpenSettings = onOpenSettings,
+    )
+  }
+}
+
+@Composable
+private fun MonoCounter(
+  value: Int,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  color: Color,
+  contentDescription: String,
+  testTag: String,
+) {
+  val formatted = remember(value) {
+    val clamped = value.coerceIn(-99, 999)
+    if (clamped < 0) "-${abs(clamped).toString().padStart(2, '0')}"
+    else clamped.toString().padStart(3, '0')
+  }
+  Row(
+    modifier = Modifier
+      .testTag(testTag)
+      .semantics { this.contentDescription = contentDescription },
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = ShellTextSecondary,
+      modifier = Modifier.size(18.dp),
+    )
+    Text(
+      text = formatted,
+      fontFamily = JetBrainsMonoFontFamily,
+      fontWeight = FontWeight.Bold,
+      fontSize = 21.sp,
+      letterSpacing = 0.5.sp,
+      color = color,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
+private fun OverflowMenuButton(
+  onOpenModes: () -> Unit,
+  onOpenTextures: () -> Unit,
+  onOpenStats: () -> Unit,
+  onOpenSettings: () -> Unit,
+) {
+  var expanded by remember { mutableStateOf(false) }
+  Box {
+    IconButton(
+      onClick = { expanded = true },
+      modifier = Modifier
+        .size(48.dp)
+        .testTag("header_menu_button"),
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.MoreVert,
+        contentDescription = str(R.string.cd_menu),
         tint = ShellTextPrimary,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(24.dp),
       )
     }
-    IconButton(
-      onClick = onOpenTextures,
-      modifier = Modifier.testTag("header_textures_button"),
+    DropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      shape = RoundedCornerShape(16.dp),
+      containerColor = ShellSurface2,
     ) {
-      Icon(
-        imageVector = Icons.Outlined.Palette,
-        contentDescription = str(R.string.action_textures),
-        tint = ShellAccent,
-        modifier = Modifier.size(22.dp),
+      DropdownMenuItem(
+        text = { Text(str(R.string.action_modes), color = ShellTextPrimary) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Outlined.GridView,
+            contentDescription = null,
+            tint = ShellTextSecondary,
+          )
+        },
+        onClick = {
+          expanded = false
+          onOpenModes()
+        },
+        modifier = Modifier.testTag("header_modes_button"),
       )
-    }
-    IconButton(
-      onClick = onOpenStats,
-      modifier = Modifier.testTag("header_stats_button"),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.EmojiEvents,
-        contentDescription = str(R.string.action_stats),
-        tint = ShellTextSecondary,
-        modifier = Modifier.size(22.dp),
+      DropdownMenuItem(
+        text = { Text(str(R.string.action_textures), color = ShellTextPrimary) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Outlined.Palette,
+            contentDescription = null,
+            tint = ShellTextSecondary,
+          )
+        },
+        onClick = {
+          expanded = false
+          onOpenTextures()
+        },
+        modifier = Modifier.testTag("header_textures_button"),
       )
-    }
-    IconButton(
-      onClick = onOpenSettings,
-      modifier = Modifier.testTag("header_settings_button"),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.Settings,
-        contentDescription = str(R.string.action_settings),
-        tint = ShellTextSecondary,
-        modifier = Modifier.size(22.dp),
+      DropdownMenuItem(
+        text = { Text(str(R.string.action_stats), color = ShellTextPrimary) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Outlined.EmojiEvents,
+            contentDescription = null,
+            tint = ShellTextSecondary,
+          )
+        },
+        onClick = {
+          expanded = false
+          onOpenStats()
+        },
+        modifier = Modifier.testTag("header_stats_button"),
+      )
+      DropdownMenuItem(
+        text = { Text(str(R.string.action_settings), color = ShellTextPrimary) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = null,
+            tint = ShellTextSecondary,
+          )
+        },
+        onClick = {
+          expanded = false
+          onOpenSettings()
+        },
+        modifier = Modifier.testTag("header_settings_button"),
       )
     }
   }
 }
 
 @Composable
-private fun ModeStatusStrip(
-  uiState: GameUiState,
-  bannerEvent: StatusEvent?,
-  onOpenModes: () -> Unit,
+private fun ContextualModeBadge(
+  mode: GameMode,
+  livesRemaining: Int,
+  maxLives: Int,
+  wave: Int,
+  modifier: Modifier = Modifier,
 ) {
-  val g = uiState.game
-  val modeLabel = if (g.mode == GameMode.ENDLESS) {
-    "${str(g.mode.titleRes())} • ${str(R.string.status_wave_label, g.config.wave)}"
-  } else {
-    "${str(g.mode.titleRes())} • ${str(g.difficulty.titleRes())}"
-  }
-
-  val statusText = when {
-    g.phase == GamePhase.GENERATING -> str(R.string.status_generating)
-    bannerEvent is StatusEvent.ShieldHit -> str(R.string.status_hit_shield)
-    bannerEvent is StatusEvent.AutoFlagged -> str(R.string.status_auto_flagged, bannerEvent.count)
-    bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.SAFE -> str(R.string.status_hint_safe)
-    bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.MINE -> str(R.string.status_hint_mine)
-    bannerEvent is StatusEvent.HintNone -> str(R.string.status_hint_none)
-    g.phase == GamePhase.WON -> str(R.string.status_won)
-    g.phase == GamePhase.LOST_MINE -> str(R.string.status_lost_mine)
-    g.phase == GamePhase.LOST_TIME -> str(R.string.status_lost_time)
-    g.phase == GamePhase.READY -> str(R.string.status_ready)
-    g.mode == GameMode.NO_GUESS && g.noGuessVerified -> str(R.string.status_no_guess_verified)
-    else -> str(R.string.diff_board_meta, g.config.cols, g.config.rows, g.config.mines)
-  }
-
-  val statusColor = when {
-    bannerEvent is StatusEvent.ShieldHit || bannerEvent is StatusEvent.AutoFlagged || g.phase == GamePhase.LOST_TIME -> ShellWarning
-    g.phase == GamePhase.LOST_MINE -> ShellDanger
-    g.phase == GamePhase.WON || (g.mode == GameMode.NO_GUESS && g.noGuessVerified) -> ShellAccent
-    bannerEvent is StatusEvent.HintFound -> ShellCyan
-    else -> ShellTextSecondary
-  }
-
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .heightIn(min = 48.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .background(ShellSurface)
-      .border(1.dp, ShellBorder, RoundedCornerShape(12.dp))
-      .clickable(onClick = onOpenModes)
-      .testTag("mode_status_strip")
-      .padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = modeLabel,
-        style = MaterialTheme.typography.titleSmall,
-        color = ShellTextPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = statusText,
-        style = MaterialTheme.typography.bodySmall,
-        color = statusColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-
-    if (g.mode == GameMode.LIVES) {
+  when (mode) {
+    GameMode.LIVES -> {
+      val livesCd = str(R.string.cd_lives_remaining, livesRemaining)
       Row(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+          .semantics { contentDescription = livesCd },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        for (i in 0 until g.config.maxLives) {
-          val active = i < g.livesRemaining
+        for (i in 0 until maxLives) {
+          val active = i < livesRemaining
           Icon(
             imageVector = if (active) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            contentDescription = str(R.string.cd_lives_remaining, g.livesRemaining),
+            contentDescription = null,
             tint = if (active) ShellDanger else ShellTextMuted,
             modifier = Modifier.size(18.dp),
           )
         }
       }
-    } else if (g.phase == GamePhase.GENERATING) {
-      CircularProgressIndicator(
-        modifier = Modifier.size(18.dp),
-        color = ShellAccent,
-        strokeWidth = 2.dp,
-      )
-    } else {
+    }
+    GameMode.ENDLESS -> {
       Text(
-        text = "${g.config.cols}×${g.config.rows}",
-        fontFamily = JetBrainsMonoFontFamily,
-        style = MaterialTheme.typography.labelSmall,
-        color = ShellTextSecondary,
-        modifier = Modifier
-          .clip(RoundedCornerShape(6.dp))
-          .background(ShellSurface2)
-          .padding(horizontal = 8.dp, vertical = 4.dp),
+        text = str(R.string.status_wave_label, wave),
+        style = MaterialTheme.typography.labelMedium,
+        color = ShellAccent,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
       )
     }
+    else -> Unit
   }
 }
 
 @Composable
-private fun BoardFrameContainer(
+private fun BoardStage(
   uiState: GameUiState,
   texture: BoardTextureSpec,
   viewport: BoardViewportController,
-  isBoardPressed: Boolean,
+  bannerEvent: StatusEvent?,
+  showZoomControls: Boolean,
   onPressingChanged: (Boolean) -> Unit,
   viewModel: MinesweeperViewModel,
   modifier: Modifier = Modifier,
 ) {
   val g = uiState.game
-  val timerValue = if (g.mode == GameMode.TIMED) g.remainingSeconds else g.elapsedSeconds
-  val outerShape = if (texture.isRetroBevel) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp)
+  val outerShape = RoundedCornerShape(16.dp)
 
-  Box(
-    modifier = modifier
-      .clip(outerShape)
-      .background(texture.frameBg)
-      .then(
-        if (texture.isRetroBevel) {
-          Modifier.drawBehind {
-            val t = 3.dp.toPx()
-            val topPath = Path().apply {
-              moveTo(0f, 0f)
-              lineTo(size.width, 0f)
-              lineTo(size.width - t, t)
-              lineTo(t, t)
-              lineTo(t, size.height - t)
-              lineTo(0f, size.height)
-              close()
-            }
-            val botPath = Path().apply {
-              moveTo(size.width, 0f)
-              lineTo(size.width, size.height)
-              lineTo(0f, size.height)
-              lineTo(t, size.height - t)
-              lineTo(size.width - t, size.height - t)
-              lineTo(size.width - t, t)
-              close()
-            }
-            drawPath(topPath, texture.frameHighlight)
-            drawPath(botPath, texture.frameShadow)
-          }
-        } else {
-          Modifier.border(1.5.dp, texture.frameHighlight, outerShape)
-        }
-      )
-      .padding(8.dp),
-  ) {
-    Column(
-      modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+  val pillInfo: Pair<String, Color>? = when {
+    g.phase == GamePhase.GENERATING -> str(R.string.status_generating) to ShellAccent
+    bannerEvent is StatusEvent.ShieldHit -> str(R.string.status_hit_shield) to ShellWarning
+    bannerEvent is StatusEvent.AutoFlagged -> str(R.string.status_auto_flagged, bannerEvent.count) to ShellWarning
+    bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.SAFE ->
+      str(R.string.status_hint_safe) to ShellCyan
+    bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.MINE ->
+      str(R.string.status_hint_mine) to ShellWarning
+    bannerEvent is StatusEvent.HintNone -> str(R.string.status_hint_none) to ShellTextPrimary
+    else -> null
+  }
+
+  Box(modifier = modifier) {
+    // Single 16dp frame with one subtle border — no nested frames
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .clip(outerShape)
+        .background(texture.frameBg)
+        .border(1.dp, texture.frameHighlight.copy(alpha = 0.72f), outerShape)
+        .padding(4.dp),
     ) {
-      BoardStatusBar(
-        minesRemaining = g.minesRemaining,
-        timerSeconds = timerValue,
-        phase = g.phase,
-        isBoardPressed = isBoardPressed,
-        texture = texture,
-        minesCd = str(R.string.cd_mines_remaining, g.minesRemaining),
-        timerCd = str(R.string.cd_timer, timerValue),
-        resetCd = str(R.string.cd_smiley_reset),
-        onResetClick = { viewModel.requestRestart(requireConfirmIfActive = true) },
-      )
-
       MinesweeperBoardView(
         state = g,
         texture = texture,
@@ -574,48 +702,126 @@ private fun BoardFrameContainer(
         onTapCell = viewModel::onTapCell,
         onLongPressCell = viewModel::onLongPressCell,
         onPressingChanged = onPressingChanged,
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
       )
+    }
+
+    // Transient floating pill overlay at top-center of board
+    AnimatedVisibility(
+      visible = pillInfo != null,
+      enter = fadeIn(),
+      exit = fadeOut(),
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+    ) {
+      val text = pillInfo?.first.orEmpty()
+      val tint = pillInfo?.second ?: ShellCyan
+      Row(
+        modifier = Modifier
+          .clip(CircleShape)
+          .background(ShellBg.copy(alpha = 0.92f))
+          .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (g.phase == GamePhase.GENERATING) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            color = tint,
+            strokeWidth = 2.dp,
+          )
+        }
+        Text(
+          text = text,
+          style = MaterialTheme.typography.labelMedium,
+          color = tint,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+
+    // Floating zoom stack at bottom-right — hidden until zoomed in or large board
+    AnimatedVisibility(
+      visible = showZoomControls,
+      enter = fadeIn(),
+      exit = fadeOut(),
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(end = 10.dp, bottom = 10.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .clip(RoundedCornerShape(24.dp))
+          .background(ShellBg.copy(alpha = 0.80f)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        IconButton(
+          onClick = { viewport.zoomBy(1.25f) },
+          modifier = Modifier.testTag("action_zoom_in_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.ZoomIn,
+            contentDescription = str(R.string.action_zoom_in),
+            tint = ShellTextPrimary,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+        IconButton(
+          onClick = { viewport.zoomBy(0.8f) },
+          enabled = viewport.scale > 1.05f,
+          modifier = Modifier.testTag("action_zoom_out_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.ZoomOut,
+            contentDescription = str(R.string.action_zoom_out),
+            tint = if (viewport.scale > 1.05f) ShellTextPrimary else ShellTextMuted,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+        IconButton(
+          onClick = { viewport.reset() },
+          modifier = Modifier.testTag("action_fit_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.CenterFocusStrong,
+            contentDescription = str(R.string.action_fit),
+            tint = ShellTextPrimary,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+      }
     }
   }
 }
 
 @Composable
-private fun BottomControlDeck(
+private fun MinimalBottomBar(
   tapToFlag: Boolean,
   hintEnabled: Boolean,
-  canZoomOut: Boolean,
   onToggleGesture: () -> Unit,
   onHint: () -> Unit,
-  onZoomOut: () -> Unit,
-  onZoomIn: () -> Unit,
-  onFit: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val accentColor = if (tapToFlag) ShellWarning else ShellAccent
+
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(14.dp))
-      .background(ShellSurface)
-      .border(1.dp, ShellBorder, RoundedCornerShape(14.dp))
-      .padding(horizontal = 6.dp, vertical = 6.dp),
+      .padding(bottom = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    // 1-tap Gesture Mode Pill (Tap: Open / Hold: Flag <-> Tap: Flag / Hold: Open)
     Row(
       modifier = Modifier
         .weight(1f)
         .heightIn(min = 48.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(ShellSelected)
-        .border(1.dp, accentColor, RoundedCornerShape(10.dp))
+        .clip(CircleShape)
+        .background(accentColor.copy(alpha = 0.17f))
         .clickable(onClick = onToggleGesture)
         .testTag("gesture_flip_pill")
-        .padding(horizontal = 10.dp),
+        .padding(horizontal = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
     ) {
@@ -625,10 +831,11 @@ private fun BottomControlDeck(
         tint = accentColor,
         modifier = Modifier.size(18.dp),
       )
-      Spacer(Modifier.width(6.dp))
+      Spacer(Modifier.width(8.dp))
       Text(
         text = if (tapToFlag) str(R.string.gesture_tap_flag) else str(R.string.gesture_tap_reveal),
         style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
         color = accentColor,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -638,7 +845,11 @@ private fun BottomControlDeck(
     IconButton(
       onClick = onHint,
       enabled = hintEnabled,
-      modifier = Modifier.testTag("action_hint_button"),
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .background(ShellSurface)
+        .testTag("action_hint_button"),
     ) {
       Icon(
         imageVector = Icons.Outlined.Lightbulb,
@@ -646,83 +857,6 @@ private fun BottomControlDeck(
         tint = if (hintEnabled) ShellCyan else ShellTextMuted,
         modifier = Modifier.size(22.dp),
       )
-    }
-    IconButton(
-      onClick = onZoomOut,
-      enabled = canZoomOut,
-      modifier = Modifier.testTag("action_zoom_out_button"),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.ZoomOut,
-        contentDescription = str(R.string.action_zoom_out),
-        tint = if (canZoomOut) ShellTextPrimary else ShellTextMuted,
-        modifier = Modifier.size(22.dp),
-      )
-    }
-    IconButton(
-      onClick = onZoomIn,
-      modifier = Modifier.testTag("action_zoom_in_button"),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.ZoomIn,
-        contentDescription = str(R.string.action_zoom_in),
-        tint = ShellTextPrimary,
-        modifier = Modifier.size(22.dp),
-      )
-    }
-    IconButton(
-      onClick = onFit,
-      modifier = Modifier.testTag("action_fit_button"),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.CenterFocusStrong,
-        contentDescription = str(R.string.action_fit),
-        tint = ShellTextSecondary,
-        modifier = Modifier.size(20.dp),
-      )
-    }
-  }
-}
-
-@Composable
-private fun QuickTextureRow(
-  activeId: BoardTextureId,
-  onSelect: (BoardTextureId) -> Unit,
-) {
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    BoardTextures.all.chunked(3).forEach { rowItems ->
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        rowItems.forEach { spec ->
-          val isSel = spec.id == activeId
-          Column(
-            modifier = Modifier
-              .weight(1f)
-              .clip(RoundedCornerShape(10.dp))
-              .background(if (isSel) ShellSelected else ShellSurface)
-              .border(1.5.dp, if (isSel) ShellAccent else ShellBorder, RoundedCornerShape(10.dp))
-              .clickable { onSelect(spec.id) }
-              .padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            BoardTexturePreview(
-              texture = spec,
-              contentDescription = str(R.string.cd_texture_preview, str(spec.id.titleRes)),
-              previewSize = 44.dp,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-              text = str(spec.id.titleRes),
-              style = MaterialTheme.typography.labelSmall,
-              color = if (isSel) ShellAccent else ShellTextSecondary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
     }
   }
 }

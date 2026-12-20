@@ -4,7 +4,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -115,15 +114,14 @@ fun MinesweeperBoardView(
     viewport.reset()
   }
 
-  val frameShape = if (texture.isRetroBevel) RoundedCornerShape(0.dp) else RoundedCornerShape(10.dp)
+  val frameShape = RoundedCornerShape(12.dp)
 
   BoxWithConstraints(
     modifier = modifier
       .testTag("game_board")
       .semantics { contentDescription = boardContentDescription }
       .clip(frameShape)
-      .background(texture.boardInsetBg)
-      .border(width = 2.dp, color = texture.frameShadow, shape = frameShape),
+      .background(texture.boardInsetBg),
     contentAlignment = Alignment.Center,
   ) {
     val containerW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)

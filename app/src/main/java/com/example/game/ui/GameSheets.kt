@@ -7,15 +7,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +42,12 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -47,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -106,8 +116,8 @@ fun AdaptiveGameDialog(
         .padding(horizontal = 16.dp, vertical = 24.dp)
         .widthIn(max = 520.dp)
         .heightIn(max = 680.dp)
-        .border(1.dp, ShellBorder, RoundedCornerShape(20.dp)),
-      shape = RoundedCornerShape(20.dp),
+        .border(1.dp, ShellBorder, RoundedCornerShape(24.dp)),
+      shape = RoundedCornerShape(24.dp),
       color = ShellSurface,
       tonalElevation = 0.dp,
     ) {
@@ -180,129 +190,160 @@ fun ModesDialog(
     title = str(R.string.action_modes),
     onDismiss = onDismiss,
   ) {
-    GameMode.entries.forEach { mode ->
-      val selected = mode == selectedMode
-      val bg = if (selected) ShellSelected else ShellSurface2
-      val border = if (selected) ShellAccent else ShellBorder
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 4.dp)
-          .clip(RoundedCornerShape(14.dp))
-          .background(bg)
-          .border(1.dp, border, RoundedCornerShape(14.dp))
-          .clickable { selectedMode = mode }
-          .testTag("mode_item_${mode.name.lowercase()}")
-          .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(
-          modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) ShellAccent.copy(alpha = 0.16f) else ShellSurface),
-          contentAlignment = Alignment.Center,
+    // 2-column grid of modes: icon + name only; border solely on active card
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      GameMode.entries.chunked(2).forEach { rowItems ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = modeIcon(mode),
-            contentDescription = null,
-            tint = if (selected) ShellAccent else ShellTextSecondary,
-            modifier = Modifier.size(20.dp),
-          )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = str(mode.titleRes()),
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) ShellAccent else ShellTextPrimary,
-          )
-          Text(
-            text = str(mode.descRes()),
-            style = MaterialTheme.typography.bodySmall,
-            color = ShellTextSecondary,
-          )
-        }
-        if (selected) {
-          Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            tint = ShellAccent,
-            modifier = Modifier.size(20.dp),
-          )
+          rowItems.forEach { mode ->
+            val selected = mode == selectedMode
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+              modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 52.dp)
+                .clip(shape)
+                .background(if (selected) ShellSelected else ShellSurface2)
+                .then(
+                  if (selected) Modifier.border(1.5.dp, ShellAccent, shape) else Modifier
+                )
+                .clickable { selectedMode = mode }
+                .testTag("mode_item_${mode.name.lowercase()}")
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = modeIcon(mode),
+                contentDescription = null,
+                tint = if (selected) ShellAccent else ShellTextSecondary,
+                modifier = Modifier.size(19.dp),
+              )
+              Text(
+                text = str(mode.titleRes()),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) ShellAccent else ShellTextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
+          if (rowItems.size == 1) Spacer(Modifier.weight(1f))
         }
       }
     }
 
+    // Single description line for the currently selected mode
+    Text(
+      text = str(selectedMode.descRes()),
+      style = MaterialTheme.typography.bodySmall,
+      color = ShellTextSecondary,
+      modifier = Modifier.padding(top = 10.dp, bottom = 14.dp, start = 4.dp, end = 4.dp),
+    )
+
     if (selectedMode != GameMode.ENDLESS) {
-      Spacer(Modifier.height(12.dp))
-      val diffOptions = if (selectedMode == GameMode.CLASSIC) {
-        listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD, Difficulty.CUSTOM)
-      } else {
-        listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
+      val baseDiffs = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
+      val allowCustom = selectedMode == GameMode.CLASSIC
+      if (!allowCustom && selectedDiff == Difficulty.CUSTOM) {
+        selectedDiff = Difficulty.EASY
       }
-      if (selectedDiff !in diffOptions) selectedDiff = Difficulty.EASY
 
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        diffOptions.chunked(2).forEach { rowItems ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            rowItems.forEach { diff ->
-              val isSel = selectedDiff == diff
-              val preset = if (diff == Difficulty.CUSTOM) {
-                CustomBoardConfig(customRows, customCols, safeMines).sanitized().let {
-                  BoardPresetProvider.configFor(selectedMode, diff, it)
-                }
-              } else {
-                BoardPresetProvider.configFor(selectedMode, diff)
-              }
-              val meta = if (preset.timeLimitSeconds != null) {
-                str(R.string.diff_board_meta_time, preset.cols, preset.rows, preset.mines, preset.timeLimitSeconds)
-              } else {
-                str(R.string.diff_board_meta, preset.cols, preset.rows, preset.mines)
-              }
-              Column(
-                modifier = Modifier
-                  .weight(1f)
-                  .heightIn(min = 56.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(if (isSel) ShellSelected else ShellSurface2)
-                  .border(1.dp, if (isSel) ShellAccent else ShellBorder, RoundedCornerShape(12.dp))
-                  .clickable { selectedDiff = diff }
-                  .testTag("diff_item_${diff.name.lowercase()}")
-                  .padding(horizontal = 12.dp, vertical = 10.dp),
-              ) {
-                Text(
-                  text = str(diff.titleRes()),
-                  style = MaterialTheme.typography.labelLarge,
-                  color = if (isSel) ShellAccent else ShellTextPrimary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                  text = meta,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = ShellTextSecondary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
+        // 3-column difficulty row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          baseDiffs.forEach { diff ->
+            val isSel = selectedDiff == diff
+            val preset = BoardPresetProvider.configFor(selectedMode, diff)
+            val meta = if (preset.timeLimitSeconds != null) {
+              "${preset.cols}×${preset.rows} • ${preset.timeLimitSeconds}s"
+            } else {
+              "${preset.cols}×${preset.rows}"
             }
-            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+            val shape = RoundedCornerShape(14.dp)
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 60.dp)
+                .clip(shape)
+                .background(if (isSel) ShellSelected else ShellSurface2)
+                .then(
+                  if (isSel) Modifier.border(1.5.dp, ShellAccent, shape) else Modifier
+                )
+                .clickable { selectedDiff = diff }
+                .testTag("diff_item_${diff.name.lowercase()}")
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center,
+            ) {
+              Text(
+                text = str(diff.titleRes()),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isSel) ShellAccent else ShellTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = ShellTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+
+        // Classic-only Custom difficulty toggle row
+        if (allowCustom) {
+          val isCustom = selectedDiff == Difficulty.CUSTOM
+          val customPreset = BoardPresetProvider.configFor(
+            selectedMode,
+            Difficulty.CUSTOM,
+            CustomBoardConfig(customRows, customCols, safeMines).sanitized(),
+          )
+          val shape = RoundedCornerShape(14.dp)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(shape)
+              .background(if (isCustom) ShellSelected else ShellSurface2)
+              .then(
+                if (isCustom) Modifier.border(1.5.dp, ShellAccent, shape) else Modifier
+              )
+              .clickable { selectedDiff = Difficulty.CUSTOM }
+              .testTag("diff_item_custom")
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = str(Difficulty.CUSTOM.titleRes()),
+              style = MaterialTheme.typography.labelLarge,
+              color = if (isCustom) ShellAccent else ShellTextPrimary,
+            )
+            Text(
+              text = str(R.string.diff_board_meta, customPreset.cols, customPreset.rows, customPreset.mines),
+              style = MaterialTheme.typography.labelSmall,
+              color = ShellTextSecondary,
+            )
           }
         }
       }
 
-      if (selectedMode == GameMode.CLASSIC && selectedDiff == Difficulty.CUSTOM) {
-        Spacer(Modifier.height(12.dp))
+      if (allowCustom && selectedDiff == Difficulty.CUSTOM) {
+        Spacer(Modifier.height(10.dp))
         Column(
           modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(ShellSurface2)
-            .border(1.dp, ShellBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
           Text(
@@ -382,12 +423,12 @@ fun ModesDialog(
       },
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp)
+        .heightIn(min = 52.dp)
         .testTag("start_mode_button"),
-      shape = RoundedCornerShape(14.dp),
+      shape = CircleShape,
       colors = ButtonDefaults.buttonColors(
         containerColor = ShellAccent,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        contentColor = Color(0xFF052113),
       ),
     ) {
       Text(
@@ -399,80 +440,91 @@ fun ModesDialog(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TexturesDialog(
+fun TexturePickerSheet(
   activeTexture: BoardTextureId,
   onSelectTexture: (BoardTextureId) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  AdaptiveGameDialog(
-    title = str(R.string.action_textures),
-    onDismiss = onDismiss,
-  ) {
-    BoardTextures.all.forEach { spec ->
-      val selected = spec.id == activeTexture
-      val title = str(spec.id.titleRes)
-      Row(
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    scrimColor = Color.Transparent,
+    containerColor = ShellSurface,
+    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    dragHandle = {
+      Box(
         modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 5.dp)
-          .clip(RoundedCornerShape(14.dp))
-          .background(if (selected) ShellSelected else ShellSurface2)
-          .border(1.5.dp, if (selected) ShellAccent else ShellBorder, RoundedCornerShape(14.dp))
-          .clickable { onSelectTexture(spec.id) }
-          .testTag("texture_item_${spec.id.storageKey}")
-          .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+          .padding(top = 10.dp, bottom = 8.dp)
+          .size(width = 32.dp, height = 4.dp)
+          .clip(CircleShape)
+          .background(ShellTextMuted),
+      )
+    },
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(bottom = 18.dp),
+    ) {
+      Text(
+        text = str(R.string.action_textures),
+        style = MaterialTheme.typography.titleMedium,
+        color = ShellTextPrimary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+      )
+      Spacer(Modifier.height(8.dp))
+      LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        BoardTexturePreview(
-          texture = spec,
-          contentDescription = str(R.string.cd_texture_preview, title),
-          previewSize = 74.dp,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        items(BoardTextures.all, key = { it.id.storageKey }) { spec ->
+          val selected = spec.id == activeTexture
+          val title = str(spec.id.titleRes)
+          val shape = RoundedCornerShape(16.dp)
+          Column(
+            modifier = Modifier
+              .width(96.dp)
+              .clip(shape)
+              .background(if (selected) ShellSelected else ShellSurface2)
+              .then(
+                if (selected) Modifier.border(2.dp, ShellAccent, shape) else Modifier
+              )
+              .clickable { onSelectTexture(spec.id) }
+              .testTag("texture_item_${spec.id.storageKey}")
+              .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
+            BoardTexturePreview(
+              texture = spec,
+              contentDescription = str(R.string.cd_texture_preview, title),
+              previewSize = 80.dp,
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
               text = title,
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.labelSmall,
               color = if (selected) ShellAccent else ShellTextPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
+              textAlign = TextAlign.Center,
             )
-            if (selected) {
-              Text(
-                text = str(R.string.texture_active_badge),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(ShellAccent)
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
           }
-          Spacer(Modifier.height(4.dp))
-          Text(
-            text = str(spec.id.descRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = ShellTextSecondary,
-          )
         }
       }
-    }
-    Spacer(Modifier.height(10.dp))
-    OutlinedButton(
-      onClick = onDismiss,
-      modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = 48.dp)
-        .testTag("texture_done_button"),
-      shape = RoundedCornerShape(14.dp),
-    ) {
-      Text(text = str(R.string.action_close), color = ShellTextPrimary)
+      Spacer(Modifier.height(10.dp))
+      Text(
+        text = str(activeTexture.descRes),
+        style = MaterialTheme.typography.bodySmall,
+        color = ShellTextSecondary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 20.dp),
+      )
     }
   }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.example.game.model.Cell
 import com.example.game.model.CellMark
 import com.example.game.model.HintKind
+import com.example.game.texture.BoardTextureId
 import com.example.game.texture.BoardTextureSpec
 import com.example.game.texture.TilePattern
 import kotlin.math.PI
@@ -195,41 +196,125 @@ internal fun DrawScope.drawMinesweeperTile(
         )
       }
       TilePattern.WOOD_GRAIN -> {
-        drawBevelBox(
-          topLeft = topLeft,
-          size = size,
-          fill = baseFill,
-          highlight = texture.unrevealedHighlight,
-          shadow = texture.unrevealedShadow,
-          thickness = (tileSize * 0.095f).coerceIn(1.4f, 4.5f),
+        val m = (tileSize * 0.05f).coerceAtLeast(0.8f)
+        val lip = (tileSize * 0.055f).coerceAtLeast(1.2f)
+        val innerPos = Offset(topLeft.x + m, topLeft.y + m)
+        val innerSize = Size(tileSize - m * 2f, tileSize - m * 2f - lip * 0.55f)
+        val radius = CornerRadius(tileSize * 0.10f, tileSize * 0.10f)
+
+        // Bottom plank thickness shadow lip
+        drawRoundRect(
+          color = texture.unrevealedShadow,
+          topLeft = Offset(innerPos.x, innerPos.y + lip),
+          size = innerSize,
+          cornerRadius = radius,
         )
-        // Subtle horizontal wood grain streaks
-        val grainOffset = ((row * 17 + col * 31) % 5) * 0.03f
-        val y1 = topLeft.y + tileSize * (0.30f + grainOffset)
-        val y2 = topLeft.y + tileSize * (0.64f - grainOffset)
+        // Main oak plank face
+        drawRoundRect(
+          color = baseFill,
+          topLeft = innerPos,
+          size = innerSize,
+          cornerRadius = radius,
+        )
+        // Horizontal wood grain lines
+        val seed = (row * 17 + col * 31)
+        val gShift = (seed % 5) * 0.03f
+        val gy1 = innerPos.y + innerSize.height * (0.28f + gShift)
+        val gy2 = innerPos.y + innerSize.height * (0.56f - gShift * 0.5f)
+        val gy3 = innerPos.y + innerSize.height * (0.80f - gShift * 0.3f)
+        val grainStroke = (tileSize * 0.025f).coerceIn(0.8f, 1.4f)
         drawLine(
           color = texture.unrevealedDetail,
-          start = Offset(topLeft.x + tileSize * 0.14f, y1),
-          end = Offset(topLeft.x + tileSize * 0.86f, y1 + tileSize * 0.03f),
-          strokeWidth = (tileSize * 0.03f).coerceIn(1f, 2f),
+          start = Offset(innerPos.x + innerSize.width * 0.10f, gy1),
+          end = Offset(innerPos.x + innerSize.width * 0.90f, gy1 + innerSize.height * 0.025f),
+          strokeWidth = grainStroke,
           cap = StrokeCap.Round,
         )
         drawLine(
           color = texture.unrevealedDetail,
-          start = Offset(topLeft.x + tileSize * 0.18f, y2),
-          end = Offset(topLeft.x + tileSize * 0.82f, y2 - tileSize * 0.02f),
-          strokeWidth = (tileSize * 0.025f).coerceIn(1f, 1.8f),
+          start = Offset(innerPos.x + innerSize.width * 0.14f, gy2),
+          end = Offset(innerPos.x + innerSize.width * 0.86f, gy2 - innerSize.height * 0.02f),
+          strokeWidth = grainStroke,
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = texture.unrevealedDetail.copy(alpha = 0.25f),
+          start = Offset(innerPos.x + innerSize.width * 0.18f, gy3),
+          end = Offset(innerPos.x + innerSize.width * 0.84f, gy3 + innerSize.height * 0.015f),
+          strokeWidth = grainStroke,
+          cap = StrokeCap.Round,
+        )
+        // Subtle deterministic wood knot oval
+        if ((row * 3 + col * 5) % 3 == 0) {
+          val kx = innerPos.x + innerSize.width * (0.32f + (seed % 3) * 0.18f)
+          val ky = innerPos.y + innerSize.height * (0.38f + ((row + col) % 2) * 0.28f)
+          drawOval(
+            color = texture.unrevealedDetail.copy(alpha = 0.38f),
+            topLeft = Offset(kx - tileSize * 0.08f, ky - tileSize * 0.04f),
+            size = Size(tileSize * 0.16f, tileSize * 0.08f),
+            style = Stroke(width = grainStroke),
+          )
+        }
+        // Top highlight edge
+        drawLine(
+          color = texture.unrevealedHighlight.copy(alpha = 0.85f),
+          start = Offset(innerPos.x + tileSize * 0.10f, innerPos.y + 1f),
+          end = Offset(innerPos.x + innerSize.width - tileSize * 0.10f, innerPos.y + 1f),
+          strokeWidth = (tileSize * 0.03f).coerceIn(1f, 1.8f),
           cap = StrokeCap.Round,
         )
       }
       TilePattern.STONE_CHECKER -> {
-        drawBevelBox(
-          topLeft = topLeft,
-          size = size,
-          fill = baseFill,
-          highlight = texture.unrevealedHighlight,
-          shadow = texture.unrevealedShadow,
-          thickness = (tileSize * 0.085f).coerceIn(1.2f, 4f),
+        val m = (tileSize * 0.06f).coerceAtLeast(0.8f)
+        val lip = (tileSize * 0.055f).coerceAtLeast(1.2f)
+        val innerPos = Offset(topLeft.x + m, topLeft.y + m)
+        val innerSize = Size(tileSize - m * 2f, tileSize - m * 2f - lip * 0.55f)
+        val radius = CornerRadius(tileSize * 0.20f, tileSize * 0.20f)
+
+        // Bottom stone thickness shadow lip
+        drawRoundRect(
+          color = texture.unrevealedShadow,
+          topLeft = Offset(innerPos.x + lip * 0.22f, innerPos.y + lip),
+          size = innerSize,
+          cornerRadius = radius,
+        )
+        // Sandstone slab face
+        drawRoundRect(
+          color = baseFill,
+          topLeft = innerPos,
+          size = innerSize,
+          cornerRadius = radius,
+        )
+        // Subtle sunlit top-left sheen dot & mineral speckles
+        drawCircle(
+          color = Color.White.copy(alpha = 0.16f),
+          radius = innerSize.minDimension * 0.26f,
+          center = Offset(innerPos.x + innerSize.width * 0.32f, innerPos.y + innerSize.height * 0.28f),
+        )
+        val speckR = (tileSize * 0.028f).coerceIn(0.9f, 1.8f)
+        val sx = ((row * 13 + col * 29) % 5) * 0.06f
+        drawCircle(
+          color = Color.White.copy(alpha = 0.20f),
+          radius = speckR,
+          center = Offset(innerPos.x + innerSize.width * (0.68f - sx * 0.4f), innerPos.y + innerSize.height * 0.70f),
+        )
+        drawCircle(
+          color = texture.unrevealedShadow.copy(alpha = 0.35f),
+          radius = speckR * 0.85f,
+          center = Offset(innerPos.x + innerSize.width * (0.28f + sx), innerPos.y + innerSize.height * 0.74f),
+        )
+        drawCircle(
+          color = Color.White.copy(alpha = 0.16f),
+          radius = speckR * 0.75f,
+          center = Offset(innerPos.x + innerSize.width * (0.74f - sx * 0.3f), innerPos.y + innerSize.height * 0.28f),
+        )
+        // Thin stone rim highlight
+        drawRoundRect(
+          color = texture.unrevealedHighlight,
+          topLeft = innerPos,
+          size = innerSize,
+          cornerRadius = radius,
+          style = Stroke(width = (tileSize * 0.028f).coerceIn(1f, 1.6f)),
         )
       }
       TilePattern.CRT_SCANLINE -> {
@@ -267,13 +352,16 @@ internal fun DrawScope.drawMinesweeperTile(
         drawShieldSlash(topLeft, tileSize, texture.flagPoleColor)
       }
       cell.isWrongFlag -> {
+        val isLightBg = texture.id == BoardTextureId.CLASSIC ||
+          texture.id == BoardTextureId.WOOD ||
+          texture.id == BoardTextureId.PAPER
         drawRect(
           color = texture.revealedFill,
           topLeft = topLeft,
           size = size,
         )
         drawRect(
-          color = texture.wrongFlagColor.copy(alpha = 0.22f),
+          color = texture.wrongFlagColor.copy(alpha = 0.25f),
           topLeft = topLeft,
           size = size,
         )
@@ -284,7 +372,7 @@ internal fun DrawScope.drawMinesweeperTile(
           style = Stroke(width = (tileSize * 0.03f).coerceIn(1f, 2.2f)),
         )
         drawFlagGlyph(topLeft, tileSize, texture)
-        drawCrossX(topLeft, tileSize, texture.wrongFlagColor)
+        drawCrossX(topLeft, tileSize, texture.wrongFlagColor, isLightBg = isLightBg)
       }
       cell.mark == CellMark.FLAG -> drawFlagGlyph(topLeft, tileSize, texture)
       cell.mark == CellMark.QUESTION -> drawNumberGlyph(
@@ -320,11 +408,12 @@ private fun DrawScope.drawCrossX(
   topLeft: Offset,
   tileSize: Float,
   color: Color,
+  isLightBg: Boolean,
 ) {
-  val inset = tileSize * 0.18f
-  val sw = (tileSize * 0.115f).coerceAtLeast(2.4f)
-  val backingSw = sw + (tileSize * 0.055f).coerceAtLeast(1.6f)
-  val backingColor = Color(0xCC0A0A0A)
+  val inset = tileSize * 0.14f
+  val sw = (tileSize * 0.13f).coerceAtLeast(2.6f)
+  val backingSw = sw + (tileSize * 0.09f).coerceAtLeast(2f)
+  val backingColor = if (isLightBg) Color(0xF2101010) else Color(0xF2FFFFFF)
   val p1 = Offset(topLeft.x + inset, topLeft.y + inset)
   val p2 = Offset(topLeft.x + tileSize - inset, topLeft.y + tileSize - inset)
   val p3 = Offset(topLeft.x + tileSize - inset, topLeft.y + inset)

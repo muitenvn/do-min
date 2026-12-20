@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dò Mìn - giao diện tối giản</title>
+<style>
+:root{--bg:#070B09;--surf:#0D1511;--surf2:#142019;--sel:#16352A;--acc:#27D884;--cyan:#3FD8EE;--warn:#E3B341;--tx:#EBF5EF;--tx2:#93ABA0;--mut:#637A6F}
+*{box-sizing:border-box}
+body{margin:0;background:#030504;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;display:flex;flex-direction:column;align-items:center;gap:18px}
+h1{font-size:16px;margin:0;color:var(--tx2);font-weight:600;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start}
+.phone{width:360px;height:690px;background:var(--bg);border-radius:30px;border:1px solid #1d2b23;padding:10px 8px;display:flex;flex-direction:column;gap:8px;position:relative;overflow:hidden}
+.top{display:flex;align-items:center;min-height:52px}
+.top .sp{width:48px}
+.top .half{flex:1;display:flex;justify-content:center}
+.counter{display:flex;align-items:center;gap:6px;font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
+.counter svg{width:18px;height:18px;fill:none;stroke:var(--tx2);stroke-width:2}
+.counter.warn{color:var(--warn)}
+#smiley{width:48px;height:48px;border-radius:12px;border:2px solid;display:grid;place-items:center;font-size:26px;cursor:pointer;background:none;padding:0}
+.menuwrap{position:relative}
+.iconbtn{width:48px;height:48px;border:0;background:none;color:var(--tx);font-size:26px;border-radius:50%;cursor:pointer}
+.menu{position:absolute;right:0;top:50px;background:var(--surf2);border-radius:16px;padding:6px;width:176px;z-index:5;box-shadow:0 8px 24px #000a;display:none}
+.menu.on{display:block}
+.menu div{padding:12px 14px;border-radius:10px;font-size:15px;color:var(--tx);display:flex;gap:12px;align-items:center}
+.menu div span{color:var(--tx2);width:18px;text-align:center}
+.boardwrap{flex:1;position:relative;min-height:0;display:flex;align-items:center;justify-content:center}
+.frame{width:100%;padding:4px;border-radius:16px;border:1px solid}
+.inset{border-radius:12px;overflow:hidden;display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:1/1}
+.c{position:relative;display:grid;place-items:center;aspect-ratio:1/1;font:800 19px ui-monospace,Menlo,Consolas,monospace;min-width:0}
+.c svg{position:absolute;inset:0;width:100%;height:100%}
+.pill{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#070B09ec;border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--cyan);white-space:nowrap;display:none;z-index:3}
+.zoom{position:absolute;right:10px;bottom:10px;background:#070B09c7;border-radius:22px;display:none;flex-direction:column;z-index:3}
+.zoom.on{display:flex}
+.zoom b{width:40px;height:40px;display:grid;place-items:center;color:var(--tx);font-size:18px;font-weight:600}
+.bottom{display:flex;gap:8px;align-items:center;padding-bottom:4px}
+.gesture{flex:1;min-height:44px;border-radius:22px;background:#27d8842b;color:var(--acc);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;border:0}
+.gesture.flag{background:#e3b3412b;color:var(--warn)}
+.hint{width:44px;height:44px;border-radius:50%;background:var(--surf);border:0;color:var(--cyan);font-size:20px;cursor:pointer}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.ctrl button,.chip{background:var(--surf2);color:var(--tx);border:0;border-radius:18px;padding:10px 16px;font-size:13px;cursor:pointer}
+.ctrl button.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.sheet{width:360px;background:var(--surf);border-radius:24px 24px 0 0;padding:10px 0 18px}
+.sheet .h{width:32px;height:4px;border-radius:2px;background:var(--mut);margin:0 auto 12px}
+.sheet h3{margin:0 20px 12px;font-size:16px}
+.cards{display:flex;gap:10px;overflow-x:auto;padding:0 16px 4px}
+.card{flex:0 0 96px;border-radius:16px;background:var(--surf2);padding:8px;text-align:center;cursor:pointer;font-size:12px}
+.card.on{background:var(--sel);outline:2px solid var(--acc);color:var(--acc)}
+.card .mini{width:80px;height:80px;margin:0 auto 6px;border-radius:8px;padding:4px;display:grid;grid-template-columns:repeat(3,1fr)}
+.sheet p{margin:10px 20px 0;color:var(--tx2);font-size:12px}
+.modal{width:340px;background:var(--surf);border-radius:24px;border:1px solid #213329;padding:16px}
+.modal h3{margin:0 0 12px;font-size:18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m{min-height:52px;border-radius:14px;background:var(--surf2);display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:13px;font-weight:600}
+.m.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.desc{color:var(--tx2);font-size:12px;margin:10px 4px 14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.d{min-height:60px;border-radius:14px;background:var(--surf2);text-align:center;padding:10px 6px;font-size:13px;font-weight:600}
+.d small{display:block;color:var(--tx2);font-weight:400;font-size:11px;margin-top:2px}
+.d.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.start{margin-top:16px;min-height:52px;border-radius:26px;background:var(--acc);color:#052113;display:grid;place-items:center;font-weight:800}
+.note{max-width:760px;color:var(--tx2);font-size:13px;line-height:1.55}
+.note b{color:var(--tx)}
+</style>
+</head>
+<body>
+<h1>Dò Mìn · giao diện tối giản (mockup xem trước, không phải app thật)</h1>
+
+<div class="row">
+  <div>
+    <div class="phone" id="phone">
+      <div class="top">
+        <div class="sp"></div>
+        <div class="half"><div class="counter"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/></svg><span id="mines">010</span></div></div>
+        <button id="smiley" aria-label="Chơi lại">🙂</button>
+        <div class="half"><div class="counter" id="timerBox"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span id="timer">000</span></div></div>
+        <div class="menuwrap">
+          <button class="iconbtn" id="menuBtn" aria-label="Menu">⋮</button>
+          <div class="menu" id="menu">
+            <div><span>▦</span>Chế độ</div>
+            <div><span>◐</span>Texture</div>
+            <div><span>★</span>Kỷ lục</div>
+            <div><span>⚙</span>Cài đặt</div>
+          </div>
+        </div>
+      </div>
+      <div class="boardwrap">
+        <div class="frame" id="frame"><div class="inset" id="inset"></div></div>
+        <div class="pill" id="pill">Ô an toàn đã được đánh dấu</div>
+        <div class="zoom" id="zoom"><b>＋</b><b>－</b><b>◎</b></div>
+      </div>
+      <div class="bottom">
+        <button class="gesture" id="gesture">☝ Chạm: Mở • Giữ: Cờ</button>
+        <button class="hint" aria-label="Gợi ý">💡</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:18px;align-items:center">
+    <div class="sheet">
+      <div class="h"></div>
+      <h3>Texture</h3>
+      <div class="cards" id="cards"></div>
+      <p id="texDesc"></p>
+    </div>
+    <div class="ctrl">
+      <button id="btnLost">Xem ván thua (cờ gạch X)</button>
+      <button id="btnZoom">Giả lập đã phóng to</button>
+      <button id="btnPill">Hiện thông báo nhỏ</button>
+      <button id="btnMenu">Mở menu</button>
+    </div>
+    <div class="modal">
+      <h3>Chế độ</h3>
+      <div class="grid2">
+        <div class="m on">▦ Cổ điển</div><div class="m">◔ Không đoán</div>
+        <div class="m">⏱ Tính giờ</div><div class="m">◌ Sương mù</div>
+        <div class="m">♡ Sinh tồn (3 mạng)</div><div class="m">∞ Liên hoàn</div>
+      </div>
+      <div class="desc">Luật Windows chuẩn, lần mở đầu luôn an toàn.</div>
+      <div class="grid3">
+        <div class="d on">Dễ<small>9×9 • 10 mìn</small></div>
+        <div class="d">Trung bình<small>16×16 • 40 mìn</small></div>
+        <div class="d">Khó<small>30×16 • 99 mìn</small></div>
+      </div>
+      <div class="start">Bắt đầu</div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>Điểm chính:</b> bàn cờ chiếm phần lớn màn hình; phía trên chỉ có số mìn, mặt cười, đồng hồ và nút menu ba chấm; phía dưới chỉ có nút đảo Chạm/Giữ và Gợi ý. Nút phóng to, thu nhỏ, vừa khung chỉ hiện khi đã phóng to hoặc bàn lớn. Chạm một texture ở thanh bên cạnh để xem bàn cờ đổi ngay (trong app, thanh này là bottom sheet trong suốt phía dưới bàn cờ). Mỗi texture có chất liệu ô, lá cờ và quả mìn khác hẳn nhau.
+</div>
+
+<script>
+const T = {
+ classic:{n:"Cổ điển 95",d:"Viền nổi 3D xám bạc, LCD đỏ và mặt cười huyền thoại.",frame:"#C6C6C6",fh:"#fff",inset:"#707070",un:"#CFCFCF",un2:"#C8C8C8",uh:"#fff",us:"#6D6D6D",rev:"#B0B0B0",rev2:"#AAAAAA",grid:"#6F6F6F",nums:["#0000E6","#007800","#D90000","#00007A","#7A0000","#007878","#111","#555"],flag:"#E61919",pole:"#111",mine:"#111",acc:"#333",wrong:"#E61919",face:"#FFE600",bevel:true},
+ tonal:{n:"Phẳng tối",d:"Xanh đêm phẳng sắc nét, dễ nhìn khi chơi lâu.",frame:"#13211B",fh:"#4B7A64",inset:"#050A08",un:"#3F6B57",un2:"#37604E",uh:"#86C4A8",us:"#1C3328",rev:"#0A110E",rev2:"#0F1914",grid:"#2E4D3F",nums:["#56E1F5","#3CF096","#FF807A","#C0A5FF","#F2C14E","#47E5D1","#F5FBF7","#B5CEC2"],flag:"#2FE58E",pole:"#F0FAF4",mine:"#FF7A74",acc:"#FFB04D",wrong:"#FF5A52",face:"#2FE58E"},
+ blue:{n:"Bản vẽ",d:"Nền xanh kỹ thuật với lưới kẻ trắng và ký hiệu đo đạc.",frame:"#123354",fh:"#69A9E0",inset:"#071A2C",un:"#3A7FBF",un2:"#3274B3",uh:"#B4DBFA",us:"#164570",rev:"#0A1F33",rev2:"#0D2740",grid:"#8AC8F5b0",nums:["#85E8FF","#96FAAB","#FF9185","#E0C2FF","#FFD36E","#7CF7EA","#fff","#C2DCF5"],flag:"#FFCC4D",pole:"#F5FAFF",mine:"#FF887A",acc:"#85E8FF",wrong:"#FF6B5E",face:"#FFCC4D"},
+ wood:{n:"Gỗ ấm",d:"Ván gỗ sồi bo góc có vân và mắt gỗ, nền giấy ngà.",frame:"#4D3321",fh:"#7D553A",inset:"#332115",un:"#B07F4F",un2:"#A8774A",uh:"#E0B988",us:"#6B4526",rev:"#FAF1DE",rev2:"#F3E7CF",grid:"#B89F78",nums:["#1E5693","#2B6E38","#B32A22","#4B2E7A","#7A3B12","#176B6B","#261A12","#6E5D4B"],flag:"#C92A2A",pole:"#332115",mine:"#2B2118",acc:"#D9A441",wrong:"#C41E1E",face:"#F5C84B"},
+ stone:{n:"Đá sáng",d:"Phiến đá cát bo tròn, tương phản cao ngoài trời sáng.",frame:"#E3DDD3",fh:"#fff",inset:"#B9B0A0",un:"#978E80",un2:"#8F8678",uh:"#E8E2D6",us:"#5E574C",rev:"#FBF8F3",rev2:"#F3EEE6",grid:"#CFC6B8",nums:["#1F5FA6","#227A4B","#C93B2B","#51388A","#8C4118","#0E7474","#1C1E21","#6B655D"],flag:"#C94A38",pole:"#262A30",mine:"#262A30",acc:"#4C525C",wrong:"#D62F1F",face:"#F2C94C"},
+ crt:{n:"CRT cổ",d:"Màn hình xanh phosphor kiểu máy tính thập niên 80.",frame:"#0D1B10",fh:"#5BC574",inset:"#030803",un:"#2F7A44",un2:"#296B3B",uh:"#7BFFA6",us:"#123A1F",rev:"#050E07",rev2:"#08140B",grid:"#22633A",nums:["#5CF28B","#8FF5D8","#FFC845","#B3FA5C","#FF9B57","#5CF0FA","#EBFFF0","#66B87B"],flag:"#FFC845",pole:"#5CF28B",mine:"#FF7A52",acc:"#FFC845",wrong:"#FF5A3A",face:"#5CF28B"}
+};
+// '.' hidden  digits 0-8 opened  F flag  W wrong flag (only when lost)  M mine (only when lost)  E exploded
+const MAP = [
+ "000011..." ,
+ "00001F..." ,
+ "112101..." ,
+ "..F10112.".slice(0,9),
+ "..21001F.",
+ "..1000112",
+ "..1000001".replace("1","1"),
+ "2.1122100",
+ "FM.1.F100"
+];
+// plain board layout (playing)
+const PLAY = ["000011...","00001F...","11210....","..F1011..","..21001F.","..1000112","..1000001","2.1122100","F..1.F100"];
+// lost board: hidden mines become M, wrong flag W, exploded E
+const LOST = ["000011M..","00001F...","1121MM...","..F1011M.","M.21001F.","..1000112","M.1000001","2M1122100","W.E1MW100".replace("W.E","W.E")];
+
+let tex="classic", lost=false;
+
+function svgFlag(t,id){
+ const T_=T[id]; const f=T_.flag,p=T_.pole;
+ const px=(c,r,col)=>`<rect x="${c*12.5+.5}" y="${r*12.5+.5}" width="11.5" height="11.5" fill="${col}"/>`;
+ switch(id){
+  case"classic":return `<path d="M30 16L84 38L30 60Z" fill="${f}"/><rect x="26" y="16" width="7" height="58" fill="${p}"/><rect x="17" y="72" width="34" height="9" fill="${p}"/><rect x="12" y="80" width="56" height="9" fill="${p}"/>`;
+  case"tonal":return `<path d="M50 84L28 48H72Z" fill="${f}"/><circle cx="50" cy="40" r="25" fill="${f}"/><circle cx="50" cy="40" r="11" fill="${T_.un}"/><circle cx="50" cy="40" r="5" fill="${p}"/>`;
+  case"blue":return `<line x1="50" y1="16" x2="50" y2="82" stroke="${p}" stroke-width="5"/><path d="M50 16L78 42L50 66L22 42Z" fill="${f}" stroke="${p}" stroke-width="4"/><circle cx="50" cy="43" r="7" fill="${T_.un}"/><path d="M50 74L72 86H28Z" fill="${p}"/>`;
+  case"wood":return `<line x1="50" y1="12" x2="50" y2="24" stroke="${p}" stroke-width="5"/><circle cx="50" cy="12" r="6" fill="#E6B54C"/><path d="M26 24H74V82L50 65L26 82Z" fill="${f}" stroke="#2B1B1180" stroke-width="3"/><line x1="19" y1="24" x2="81" y2="24" stroke="${p}" stroke-width="6" stroke-linecap="round"/><circle cx="18" cy="24" r="5.5" fill="#E6B54C"/><circle cx="82" cy="24" r="5.5" fill="#E6B54C"/><circle cx="50" cy="45" r="6.5" fill="#F5D882"/>`;
+  case"stone":return `<path d="M59 24L82 26L72 42L82 58L59 56Z" fill="${f}" opacity=".78"/><path d="M27 18L61 21V53L27 50Z" fill="${f}"/><line x1="27" y1="16" x2="27" y2="80" stroke="${p}" stroke-width="5.5" stroke-linecap="round"/><circle cx="27" cy="16" r="4.5" fill="${p}"/>`;
+  default:return [[3,1],[4,1],[5,1],[3,2],[4,2],[5,2],[6,2],[3,3],[4,3],[5,3]].map(([c,r])=>px(c,r,f)).join("")+[1,2,3,4,5,6].map(r=>px(2,r,p)).join("")+px(1,6,p)+px(3,6,p);
+ }
+}
+function svgMine(t,id,boom){
+ const T_=T[id]; const b=boom&&id==="classic"?"#000":T_.mine, a=T_.acc;
+ switch(id){
+  case"classic":{let s="";for(let i=0;i<8;i++){const an=i*Math.PI/4,l=i%2?33:39;s+=`<line x1="50" y1="50" x2="${50+Math.cos(an)*l}" y2="${50+Math.sin(an)*l}" stroke="${b}" stroke-width="8.5"/>`}return s+`<circle cx="50" cy="50" r="25" fill="${b}"/><rect x="35" y="35" width="10" height="10" fill="#fff"/>`}
+  case"tonal":return `<rect x="42" y="22" width="16" height="12" rx="3" fill="${T_.pole}"/><path d="M50 22Q62 14 74 21" stroke="#FFE5E3" stroke-width="5.5" fill="none" stroke-linecap="round"/><circle cx="75" cy="21" r="8.5" fill="${a}"/><circle cx="48" cy="56" r="26" fill="${b}"/><path d="M30 46A22 22 0 0 1 42 34" stroke="#FFE5E3" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  case"blue":return `<circle cx="50" cy="50" r="30" fill="none" stroke="${b}" stroke-width="6"/><circle cx="50" cy="50" r="16" fill="none" stroke="${a}" stroke-width="4.5"/><circle cx="50" cy="50" r="7" fill="${b}"/><path d="M8 50H30M70 50H92M50 8V30M50 70V92" stroke="#fff" stroke-width="6"/>`;
+  case"wood":return `<line x1="50" y1="30" x2="60" y2="16" stroke="#9C7244" stroke-width="6.5" stroke-linecap="round"/><circle cx="61" cy="16" r="6.5" fill="#FFA52E"/><circle cx="50" cy="54" r="27" fill="${b}"/><rect x="24" y="49.5" width="52" height="9" fill="#D9A441"/><circle cx="35" cy="54" r="3" fill="#332115"/><circle cx="50" cy="54" r="3" fill="#332115"/><circle cx="65" cy="54" r="3" fill="#332115"/><circle cx="40" cy="42" r="5" fill="#D9C09C"/>`;
+  case"stone":{let s="";for(let i=0;i<6;i++){const an=i*Math.PI/3-Math.PI/2,pr=an+Math.PI/2,tx=50+Math.cos(an)*41,ty=50+Math.sin(an)*41;s+=`<path d="M${tx} ${ty}L${50+Math.cos(pr)*9} ${50+Math.sin(pr)*9}L${50-Math.cos(pr)*9} ${50-Math.sin(pr)*9}Z" fill="${b}"/>`}return s+`<circle cx="50" cy="50" r="20" fill="${b}"/><circle cx="50" cy="50" r="7.6" fill="${T_.rev}"/>`}
+  default:{const px=(c,r,col)=>`<rect x="${c*12.5+.5}" y="${r*12.5+.5}" width="11.5" height="11.5" fill="${col}"/>`;
+   const body=[[3,1],[4,1],[2,2],[3,2],[4,2],[5,2],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[2,5],[3,5],[4,5],[5,5],[3,6],[4,6],[1,1],[6,1],[1,6],[6,6]];
+   return body.map(([c,r])=>px(c,r,b)).join("")+px(3,3,a)}
+ }
+}
+function svgX(id){
+ const T_=T[id]; const light=["wood","stone","classic"].includes(id);
+ const back=light?"#101010f2":"#fffffff2";
+ return `<g stroke-linecap="round"><path d="M14 14L86 86M86 14L14 86" stroke="${back}" stroke-width="22"/><path d="M14 14L86 86M86 14L14 86" stroke="${T_.wrong}" stroke-width="13"/></g>`;
+}
+function tileStyle(id,r,c,size){
+ const t=T[id], alt=(r+c)%2, un=alt?t.un2:t.un;
+ switch(id){
+  case"classic":return `background:${un};border:${Math.max(2,size*.115)}px solid;border-color:${t.uh} ${t.us} ${t.us} ${t.uh}`;
+  case"tonal":return `margin:${size*.06}px;border-radius:${size*.14}px;background:${un};border:1px solid ${t.uh}`;
+  case"blue":return `margin:1px;background:repeating-linear-gradient(135deg,rgba(230,244,255,.4) 0 1px,transparent 1px ${size*.28}px),${un};border:1px solid ${t.uh}88`;
+  case"wood":return `margin:${size*.05}px;border-radius:${size*.1}px;background:repeating-linear-gradient(0deg,rgba(58,36,18,.4) 0 1px,transparent 1px ${size*.24}px),${un};box-shadow:0 ${size*.045}px 0 ${t.us},inset 0 1px 0 ${t.uh}`;
+  case"stone":return `margin:${size*.06}px;border-radius:${size*.2}px;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.4),transparent 55%),radial-gradient(circle at 70% 70%,rgba(255,255,255,.18) 0 2px,transparent 3px),${un};box-shadow:${size*.015}px ${size*.05}px 0 ${t.us};border:1px solid ${t.uh}`;
+  default:return `margin:1px;background:repeating-linear-gradient(0deg,rgba(4,26,11,.45) 0 1px,transparent 1px ${size*.18}px),${un};border:1px solid ${t.uh}`;
+ }
+}
+function cell(id,ch,r,c,size){
+ const t=T[id],alt=(r+c)%2;
+ const base=`font-size:${size*.58}px;`;
+ const rev=`background:${alt?t.rev2:t.rev};box-shadow:inset 0 0 0 1px ${t.grid};`;
+ if(ch==="."||ch==="F") {
+   const f=ch==="F"?`<svg viewBox="0 0 100 100">${svgFlag(t,id)}</svg>`:"";
+   return `<div class="c" style="${base}${tileStyle(id,r,c,size)}">${f}</div>`;
+ }
+ if(ch==="W") return `<div class="c" style="${base}${rev}"><div style="position:absolute;inset:0;background:${t.wrong}44"></div><svg viewBox="0 0 100 100">${svgFlag(t,id)}${svgX(id)}</svg></div>`;
+ if(ch==="M") return `<div class="c" style="${base}${rev}"><svg viewBox="0 0 100 100">${svgMine(t,id,false)}</svg></div>`;
+ if(ch==="E") return `<div class="c" style="${base}background:${id==="classic"?"#E62222":"#A82C28"};box-shadow:inset 0 0 0 1px ${t.grid}"><svg viewBox="0 0 100 100">${svgMine(t,id,true)}</svg></div>`;
+ const n=+ch;
+ return `<div class="c" style="${base}${rev}color:${n?t.nums[n-1]:"inherit"}">${n||""}</div>`;
+}
+function render(){
+ const t=T[tex], rows=lost?LOST:PLAY;
+ const frame=document.getElementById("frame"), inset=document.getElementById("inset");
+ frame.style.background=t.frame; frame.style.borderColor=t.fh+"b3";
+ inset.style.background=t.inset;
+ const size=(360-16-8)/9;
+ inset.innerHTML=rows.map((row,r)=>[...row.padEnd(9,".").slice(0,9)].map((ch,c)=>cell(tex,ch,r,c,size)).join("")).join("");
+ const sm=document.getElementById("smiley");
+ sm.textContent=lost?"😵":"🙂"; sm.style.background=t.face+"33"; sm.style.borderColor=t.fh+"99";
+ document.getElementById("mines").textContent=lost?"004":"010";
+ const cards=document.getElementById("cards");
+ cards.innerHTML=Object.keys(T).map(id=>{
+  const mini=["1","2","F","3",".",".","0",".","M"].map((ch,i)=>cell(id,ch,Math.floor(i/3),i%3,24)).join("");
+  return `<div class="card ${id===tex?"on":""}" data-id="${id}"><div class="mini" style="background:${T[id].frame}">${mini}</div>${T[id].n}</div>`;
+ }).join("");
+ cards.querySelectorAll(".card").forEach(el=>el.onclick=()=>{tex=el.dataset.id;render()});
+ document.getElementById("texDesc").textContent=t.d;
+}
+document.getElementById("btnLost").onclick=e=>{lost=!lost;e.target.classList.toggle("on",lost);render()};
+document.getElementById("smiley").onclick=()=>{lost=false;document.getElementById("btnLost").classList.remove("on");render()};
+document.getElementById("btnZoom").onclick=e=>{e.target.classList.toggle("on");document.getElementById("zoom").classList.toggle("on")};
+document.getElementById("btnPill").onclick=()=>{const p=document.getElementById("pill");p.style.display="block";setTimeout(()=>p.style.display="none",2400)};
+const toggleMenu=()=>document.getElementById("menu").classList.toggle("on");
+document.getElementById("btnMenu").onclick=toggleMenu;
+document.getElementById("menuBtn").onclick=toggleMenu;
+let flagMode=false;
+document.getElementById("gesture").onclick=e=>{flagMode=!flagMode;e.currentTarget.classList.toggle("flag",flagMode);e.currentTarget.textContent=flagMode?"⚑ Chạm: Cờ • Giữ: Mở":"☝ Chạm: Mở • Giữ: Cờ"};
+render();
+</script>
+</body>
+</html>

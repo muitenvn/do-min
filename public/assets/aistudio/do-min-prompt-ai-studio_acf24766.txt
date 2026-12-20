@@ -1,0 +1,56 @@
+[Nguồn: Claude (reviewer độc lập) – Dò Mìn – Giai đoạn 1: thiết kế lại giao diện tối giản]
+
+Repo: muitenvn/do-min (Android, Kotlin + Jetpack Compose). Chỉ sửa giao diện, KHÔNG đụng engine, solver, ViewModel logic, kho lưu trữ, workflow GitHub Actions (.github/workflows/release-apk.yml) và phần tạo Release Notes bằng AI.
+
+Tham khảo hình dáng đích: mở file do-min-mockup.html (mockup HTML, chỉ để xem bố cục và màu, không phải code app).
+
+MỤC TIÊU
+Giao diện tối giản, thoáng, bàn cờ là trung tâm và chiếm phần lớn màn hình.
+
+1. MÀN CHƠI CHÍNH (MinesweeperScreen.kt)
+- Bỏ tiêu đề app, thanh trạng thái chế độ, lưới texture nhanh, thanh dưới nhiều nút, khung LCD.
+- Cụm trên duy nhất, một hàng: [trống 48dp] [số mìn còn lại: icon cờ + 3 chữ số] [nút mặt cười chơi lại, căn đúng giữa] [đồng hồ: icon + 3 chữ số] [nút menu ba chấm].
+- Menu ba chấm (DropdownMenu) gồm 4 mục: Chế độ, Texture, Kỷ lục, Cài đặt. Giữ nguyên các testTag header_*_button cho 4 mục, thêm header_menu_button cho nút ba chấm.
+- Đồng hồ đổi sang màu cảnh báo khi chế độ Tính giờ còn 10 giây cuối.
+- Bàn cờ nằm trong một khung bo góc 16dp, đúng một viền mảnh. Không lồng thêm khung.
+- Thanh dưới cực gọn: một nút đảo Chạm/Giữ (viên thuốc bo tròn) + một nút Gợi ý tròn. Không có nút nào khác.
+- Nút phóng to / thu nhỏ / vừa khung nằm nổi ở góc dưới phải bàn cờ, ẩn khi chưa phóng to; chỉ hiện (fade) khi scale > 1.05 hoặc bàn lớn (cột >= 20 hoặc hàng >= 20).
+- Thông báo gợi ý, tự cắm cờ, mất mạng, đang tạo bàn: hiện thành một viên nhỏ nổi phía trên bàn cờ, tự tắt sau ~2,4 giây. Không có thanh trạng thái cố định.
+- Chế độ Sinh tồn: hàng tim hiện dưới cụm trên. Chế độ Liên hoàn: hiện "Màn N".
+- Màn ngang: bàn cờ bên trái chiếm hết chiều cao, cột điều khiển hẹp (~96dp) bên phải: mìn, mặt cười, đồng hồ, Gợi ý, nút đảo Chạm/Giữ (chỉ icon), menu.
+- Khoảng cách thống nhất: lề 8dp, khoảng giữa các khối 8dp, bo góc khối chính 16dp, nút bấm tối thiểu 44dp. Không chữ nhỏ hơn labelMedium cho thao tác chính.
+
+2. POPUP CHẾ ĐỘ (GameSheets.kt, ModesDialog)
+- Lưới 2 cột, mỗi ô chỉ có icon + tên. Mô tả của chế độ đang chọn hiện một dòng bên dưới.
+- Độ khó: Dễ 9×9, Trung bình 16×16, Khó 16×30 (Cổ điển có thêm Tuỳ chỉnh với slider). Hàng 3 nút cho chế độ có 3 độ khó.
+- Chỉ viền accent cho mục đang chọn; mục khác không viền.
+- Nút Bắt đầu bo tròn hoàn toàn.
+- Giữ đủ 6 chế độ: Cổ điển, Không đoán, Tính giờ, Sương mù, Sinh tồn (3 mạng), Liên hoàn.
+
+3. CHỌN TEXTURE TRỰC TIẾP (GameSheets.kt, TexturePickerSheet)
+- ModalBottomSheet với scrimColor = Color.Transparent để thấy bàn cờ phía trên đổi ngay khi chạm.
+- Một hàng thẻ trượt ngang, mỗi thẻ là BoardTexturePreview 80dp + tên; thẻ đang chọn có viền accent. Dưới hàng thẻ là một dòng mô tả texture đang chọn.
+- Bắt buộc có Cổ điển 95.
+
+4. TEXTURE: KHÁC HẲN VÀ TƯƠNG PHẢN RÕ (BoardTexture.kt, TileDrawing.kt, TileGlyphs.kt)
+- Mỗi texture khác nhau về CHẤT LIỆU Ô, HÌNH LÁ CỜ và HÌNH QUẢ MÌN (không chỉ đổi màu):
+  Cổ điển 95: viền nổi 3D xám, cờ tam giác đỏ + chân bậc, mìn gai tròn đen.
+  Phẳng tối: ô phẳng bo tròn, cờ dạng ghim định vị, mìn bom có ngòi.
+  Bản vẽ: ô gạch chéo kiểu bản vẽ, cờ hình thoi đo đạc, mìn hình bia ngắm.
+  Gỗ ấm: ô là tấm ván bo góc có vân và mắt gỗ, cờ phướn đuôi én treo xà, mìn viên đạn gang có đai đồng.
+  Đá sáng: ô là phiến đá bo tròn có đốm, cờ ribbon gấp, mìn tia 6 cánh.
+  CRT cổ: ô có vạch quét, cờ và mìn pixel 8-bit.
+- Ô chưa mở luôn sáng hơn rõ ràng so với ô đã mở, đường lưới và nền bàn ở MỌI texture, nhất là nền tối (Phẳng tối, Bản vẽ, CRT): tuyệt đối không để ô chưa mở chìm vào nền đen. Số phải đọc rõ trên ô đã mở.
+- Ô cắm nhầm cờ khi thua: ô trông như đã mở, có lá cờ và dấu X đậm gạch chéo toàn ô (viền X đảo trắng/đen theo độ sáng nền để thấy rõ). TUYỆT ĐỐI không vẽ quả mìn dưới dấu X.
+
+5. PHẢI GIỮ NGUYÊN
+- Cử chỉ: chạm mở ô, nhấn giữ cắm cờ có vòng tiến trình trên ô, đảo chiều Chạm/Giữ nhanh; chạm số để mở nhanh (chord) / tự cắm cờ khi đủ điều kiện; hai ngón phóng to và kéo bàn cờ.
+- Tiếng Việt + English (cả hai file strings.xml phải đủ chuỗi mới), lưu kỷ lục và tuỳ chọn cục bộ.
+- Workflow GitHub Actions build APK và tạo Release Notes bằng AI: không sửa.
+
+QUY TẮC LÀM VIỆC
+- Hỏi người dùng trước khi XOÁ bất kỳ tính năng nào ngoài danh sách bỏ ở mục 1.
+- Không ghi token/khoá vào code hay tài liệu.
+- Không push GitHub (chỉ người dùng push).
+- Sau khi sửa, tự build (./gradlew assembleDebug) và chạy ExampleUnitTest/MinesweeperEngineTest. Nếu chưa chạy được thì ghi rõ "chưa chạy".
+- Báo cáo tối đa 8 dòng: file đã sửa, việc đã làm, lỗi còn lại (nếu có). Kết thúc bằng dòng "Giai đoạn 1 xong, chờ lệnh."

@@ -75,9 +75,9 @@
     <string name="texture_blueprint_title">Blueprint</string>
     <string name="texture_blueprint_desc">Drafting blue sheet with chalk hairlines and markers.</string>
     <string name="texture_wood_title">Warm Wood</string>
-    <string name="texture_wood_desc">Walnut frame, oak-grain tiles, and linen parchment.</string>
+    <string name="texture_wood_desc">Rounded oak planks with grain and knots over linen parchment.</string>
     <string name="texture_paper_title">Sandstone</string>
-    <string name="texture_paper_desc">Bright minimalist stone palette for crisp daylight clarity.</string>
+    <string name="texture_paper_desc">Rounded speckled sandstone slabs for crisp daylight clarity.</string>
     <string name="texture_crt_title">Retro CRT</string>
     <string name="texture_crt_desc">Monochrome phosphor terminal look from the 80s.</string>
     <string name="texture_active_badge">Active</string>
@@ -129,4 +129,5 @@
     <string name="cd_texture_preview">Preview of %1$s texture</string>
     <string name="cd_lives_remaining">%1$d lives remaining</string>
     <string name="cd_tip_controls">Tip: Long-press to flag quickly. Pinch with two fingers to zoom and pan.</string>
+    <string name="cd_menu">Menu</string>
 </resources>
