@@ -1,0 +1,13 @@
+[Nguồn: Claude (reviewer độc lập) – Dò Mìn – Giai đoạn 2: áp dụng bản sửa giao diện]
+
+Đính kèm 3 file .txt, mỗi file là TOÀN BỘ nội dung mới của một file Kotlin trong repo:
+- GameSheets.kt.txt -> app/src/main/java/com/example/game/ui/GameSheets.kt
+- MinesweeperScreen.kt.txt -> app/src/main/java/com/example/game/ui/MinesweeperScreen.kt
+- MinesweeperBoardView.kt.txt -> app/src/main/java/com/example/game/ui/MinesweeperBoardView.kt
+
+Việc cần làm:
+1. Thay nguyên nội dung 3 file trên bằng nội dung các file đính kèm (giữ nguyên package, import). Không sửa nội dung, không thêm bớt tính năng.
+2. Bản này dựa trên commit 4d1fdda. Nếu repo đã có thay đổi khác sau commit đó ở 3 file này, báo cho người dùng trước khi ghi đè.
+3. Build debug, sửa lỗi biên dịch nếu có (chỉ sửa lỗi cú pháp/import, không đổi thiết kế). Chưa chạy được thì ghi "chưa chạy".
+4. Không push GitHub, không ghi token/khoá vào code.
+5. Báo cáo tối đa 8 dòng, kết thúc "Giai đoạn 2 xong, chờ lệnh."

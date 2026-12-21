@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -28,14 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material.icons.rounded.Favorite
@@ -61,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -93,6 +87,8 @@ import com.example.ui.theme.ShellTextSecondary
 import com.example.ui.theme.ShellWarning
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 @Composable
 fun MinesweeperScreen(
@@ -337,7 +333,7 @@ private fun MinimalTopBar(
     ) {
       MonoCounter(
         value = minesRemaining,
-        icon = Icons.Outlined.Flag,
+        iconRole = ThemeIconRole.MINES,
         color = ShellTextPrimary,
         contentDescription = str(R.string.cd_mines_remaining, minesRemaining),
         testTag = "mine_counter",
@@ -357,7 +353,7 @@ private fun MinimalTopBar(
     ) {
       MonoCounter(
         value = timerSeconds,
-        icon = Icons.Outlined.Timer,
+        iconRole = ThemeIconRole.TIMER,
         color = if (isTimerWarning) ShellWarning else ShellTextPrimary,
         contentDescription = str(R.string.cd_timer, timerSeconds),
         testTag = "timer_counter",
@@ -406,7 +402,7 @@ private fun LandscapeSideRail(
   ) {
     MonoCounter(
       value = minesRemaining,
-      icon = Icons.Outlined.Flag,
+      iconRole = ThemeIconRole.MINES,
       color = ShellTextPrimary,
       contentDescription = str(R.string.cd_mines_remaining, minesRemaining),
       testTag = "mine_counter",
@@ -421,7 +417,7 @@ private fun LandscapeSideRail(
 
     MonoCounter(
       value = timerSeconds,
-      icon = Icons.Outlined.Timer,
+      iconRole = ThemeIconRole.TIMER,
       color = if (isTimerWarning) ShellWarning else ShellTextPrimary,
       contentDescription = str(R.string.cd_timer, timerSeconds),
       testTag = "timer_counter",
@@ -445,10 +441,11 @@ private fun LandscapeSideRail(
         .background(ShellSurface)
         .testTag("action_hint_button"),
     ) {
-      Icon(
-        imageVector = Icons.Outlined.Lightbulb,
+      ThemeIcon(
+        role = ThemeIconRole.HINT,
         contentDescription = str(R.string.action_hint),
-        tint = if (hintEnabled) ShellCyan else ShellTextMuted,
+        tint = if (hintEnabled) ShellCyan else ShellTextSecondary,
+        surfaceCutout = ShellSurface,
         modifier = Modifier.size(22.dp),
       )
     }
@@ -485,7 +482,7 @@ private fun LandscapeSideRail(
 @Composable
 private fun MonoCounter(
   value: Int,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  iconRole: ThemeIconRole,
   color: Color,
   contentDescription: String,
   testTag: String,
@@ -502,11 +499,12 @@ private fun MonoCounter(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    Icon(
-      imageVector = icon,
+    ThemeIcon(
+      role = iconRole,
       contentDescription = null,
       tint = ShellTextSecondary,
-      modifier = Modifier.size(18.dp),
+      surfaceCutout = ShellBg,
+      modifier = Modifier.size(20.dp),
     )
     Text(
       text = formatted,
@@ -535,10 +533,11 @@ private fun OverflowMenuButton(
         .size(48.dp)
         .testTag("header_menu_button"),
     ) {
-      Icon(
-        imageVector = Icons.Outlined.MoreVert,
+      ThemeIcon(
+        role = ThemeIconRole.MENU,
         contentDescription = str(R.string.cd_menu),
         tint = ShellTextPrimary,
+        surfaceCutout = ShellBg,
         modifier = Modifier.size(24.dp),
       )
     }
@@ -551,10 +550,12 @@ private fun OverflowMenuButton(
       DropdownMenuItem(
         text = { Text(str(R.string.action_modes), color = ShellTextPrimary) },
         leadingIcon = {
-          Icon(
-            imageVector = Icons.Outlined.GridView,
+          ThemeIcon(
+            role = ThemeIconRole.MODES,
             contentDescription = null,
             tint = ShellTextSecondary,
+            surfaceCutout = ShellSurface2,
+            modifier = Modifier.size(22.dp),
           )
         },
         onClick = {
@@ -566,10 +567,12 @@ private fun OverflowMenuButton(
       DropdownMenuItem(
         text = { Text(str(R.string.action_textures), color = ShellTextPrimary) },
         leadingIcon = {
-          Icon(
-            imageVector = Icons.Outlined.Palette,
+          ThemeIcon(
+            role = ThemeIconRole.TEXTURE,
             contentDescription = null,
             tint = ShellTextSecondary,
+            surfaceCutout = ShellSurface2,
+            modifier = Modifier.size(22.dp),
           )
         },
         onClick = {
@@ -581,10 +584,12 @@ private fun OverflowMenuButton(
       DropdownMenuItem(
         text = { Text(str(R.string.action_stats), color = ShellTextPrimary) },
         leadingIcon = {
-          Icon(
-            imageVector = Icons.Outlined.EmojiEvents,
+          ThemeIcon(
+            role = ThemeIconRole.STATS,
             contentDescription = null,
             tint = ShellTextSecondary,
+            surfaceCutout = ShellSurface2,
+            modifier = Modifier.size(22.dp),
           )
         },
         onClick = {
@@ -596,10 +601,12 @@ private fun OverflowMenuButton(
       DropdownMenuItem(
         text = { Text(str(R.string.action_settings), color = ShellTextPrimary) },
         leadingIcon = {
-          Icon(
-            imageVector = Icons.Outlined.Settings,
+          ThemeIcon(
+            role = ThemeIconRole.SETTINGS,
             contentDescription = null,
             tint = ShellTextSecondary,
+            surfaceCutout = ShellSurface2,
+            modifier = Modifier.size(22.dp),
           )
         },
         onClick = {
@@ -682,11 +689,28 @@ private fun BoardStage(
     else -> null
   }
 
-  Box(modifier = modifier) {
+  BoxWithConstraints(modifier = modifier) {
+    val density = LocalDensity.current
+    val availW = with(density) { maxWidth.toPx() }
+    val availH = with(density) { maxHeight.toPx() }
+    val pad = with(density) { 4.dp.toPx() }
+    val minTile = with(density) { 20.dp.toPx() }
+    val rows = g.config.rows
+    val cols = g.config.cols
+    val tile = max(min((availW - 2 * pad) / cols, (availH - 2 * pad) / rows), minTile)
+    val wrappedH = rows * tile + 2 * pad
+    // Zoomed or taller than the stage: use the whole stage. Otherwise hug the board and centre it.
+    val frameModifier = if (viewport.scale > 1.01f || wrappedH >= availH) {
+      Modifier.fillMaxSize()
+    } else {
+      Modifier
+        .fillMaxWidth()
+        .height(with(density) { wrappedH.toDp() })
+        .align(Alignment.Center)
+    }
     // Single 16dp frame with one subtle border — no nested frames
     Box(
-      modifier = Modifier
-        .fillMaxSize()
+      modifier = frameModifier
         .clip(outerShape)
         .background(texture.frameBg)
         .border(1.dp, texture.frameHighlight.copy(alpha = 0.72f), outerShape)
@@ -818,7 +842,7 @@ private fun MinimalBottomBar(
         .weight(1f)
         .heightIn(min = 48.dp)
         .clip(CircleShape)
-        .background(accentColor.copy(alpha = 0.17f))
+        .background(accentColor.copy(alpha = 0.24f))
         .clickable(onClick = onToggleGesture)
         .testTag("gesture_flip_pill")
         .padding(horizontal = 16.dp),
@@ -834,8 +858,8 @@ private fun MinimalBottomBar(
       Spacer(Modifier.width(8.dp))
       Text(
         text = if (tapToFlag) str(R.string.gesture_tap_flag) else str(R.string.gesture_tap_reveal),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
         color = accentColor,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -851,10 +875,11 @@ private fun MinimalBottomBar(
         .background(ShellSurface)
         .testTag("action_hint_button"),
     ) {
-      Icon(
-        imageVector = Icons.Outlined.Lightbulb,
+      ThemeIcon(
+        role = ThemeIconRole.HINT,
         contentDescription = str(R.string.action_hint),
-        tint = if (hintEnabled) ShellCyan else ShellTextMuted,
+        tint = if (hintEnabled) ShellCyan else ShellTextSecondary,
+        surfaceCutout = ShellSurface,
         modifier = Modifier.size(22.dp),
       )
     }

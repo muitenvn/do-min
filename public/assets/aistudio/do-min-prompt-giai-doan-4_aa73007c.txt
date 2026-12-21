@@ -1,0 +1,21 @@
+[Nguồn: Claude (reviewer độc lập) – Dò Mìn – Giai đoạn 4: chủ đề có icon riêng và bảng màu riêng]
+
+Hình đích: mở do-min-mockup.html, cuộn xuống mục "Chủ đề: icon riêng, chức năng giữ nguyên" và bấm từng texture trong thanh Texture để thấy app đổi theo. Chỉ sửa giao diện Compose, không đụng engine, solver, ViewModel, lưu trữ, workflow GitHub Actions, Release Notes AI, cử chỉ.
+
+Ý TƯỞNG
+Mỗi texture là một CHỦ ĐỀ. Chủ đề quyết định (1) bảng màu của cả app và (2) bộ icon của các nút. Chức năng, tên nút, vị trí, testTag, contentDescription KHÔNG đổi; chỉ hình icon và màu đổi. Ví dụ nút Chế độ là quả bom ở Cổ điển 95, hai thanh kiếm ở Gỗ ấm, ngọn núi ở Đá sáng; nút Cài đặt là bánh răng, cái búa hoặc thanh trượt tuỳ chủ đề.
+
+NGUYÊN TẮC (chủ dự án yêu cầu)
+- Tận dụng cấu trúc code đang có: thêm lớp chủ đề, không viết lại các màn. Giữ tên các màu Shell*, nhưng giá trị lấy từ chủ đề đang chọn.
+- Đổi phong cách thì đổi luôn bảng màu app (Color.kt / Theme.kt), không để màu cứng rải trong từng màn.
+
+VIỆC CẦN LÀM
+1. Bảng màu theo chủ đề (Theme.kt): tạo data class AppPalette (bg, surface, surface2, selected, accent, cyan, warning, danger, textPrimary, textSecondary, textMuted) và một AppPalette cho mỗi BoardTextureId, cấp qua CompositionLocal. Các màu Shell* hiện có đọc từ palette đang chọn. Giá trị lấy đúng từ bảng PAL trong mockup (khối script, hằng PAL); chủ đề Phẳng tối là giá trị hiện tại. Chủ đề Đá sáng là giao diện SÁNG: nền sáng, chữ tối, đồng bộ màu thanh trạng thái/thanh điều hướng hệ thống (icon tối). Màu chữ trên nút accent: tối với các chủ đề tối, trắng với Đá sáng.
+2. Bộ icon theo chủ đề: tạo ThemeIcons gồm 8 icon: Menu, Chế độ, Texture, Kỷ lục, Cài đặt, Gợi ý, Số mìn (icon cạnh bộ đếm), Đồng hồ (icon cạnh đồng hồ), cho mỗi BoardTextureId. Tra bảng trong mockup (hằng IC) để biết mỗi chủ đề dùng hình nào; hình vẽ nằm ở hằng GL (toạ độ lưới 24x24, vẽ bằng nét: độ dày/kiểu đầu nét theo hằng ICST). Dựng thành ImageVector (path builder) hoặc vẽ bằng Canvas. Riêng CRT cổ là icon pixel 8x8 (hằng PX), vẽ bằng ô vuông, không làm mịn.
+3. Áp dụng: menu ba chấm, 4 mục trong menu, nút Gợi ý, hai icon ở bộ đếm trên cùng, và các icon trong lưới Chế độ nếu muốn đồng bộ (không bắt buộc). Chọn texture khác thì icon và màu đổi ngay, không cần khởi động lại; lưu lựa chọn như hiện tại.
+4. Kiểm tra: mọi chữ vẫn đọc rõ ở cả 6 chủ đề, đặc biệt Đá sáng (nền sáng) và CRT cổ; hộp thoại, thanh Texture, hộp kết quả dùng màu của chủ đề.
+
+QUY TẮC
+- Hỏi người dùng trước khi xoá tính năng. Không ghi token/khoá. Không push.
+- Build debug, chạy test hiện có; chưa chạy được thì ghi "chưa chạy".
+- Báo cáo tối đa 8 dòng. Kết thúc "Giai đoạn 4 xong, chờ lệnh."

@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dò Mìn - giao diện tối giản</title>
+<style>
+:root{--bg:#070B09;--surf:#0D1511;--surf2:#142019;--sel:#16352A;--acc:#27D884;--cyan:#3FD8EE;--warn:#E3B341;--tx:#EBF5EF;--tx2:#93ABA0;--mut:#637A6F}
+*{box-sizing:border-box}
+body{margin:0;background:#030504;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;display:flex;flex-direction:column;align-items:center;gap:18px}
+h1{font-size:16px;margin:0;color:var(--tx2);font-weight:600;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start}
+.phone{width:360px;height:690px;background:var(--bg);border-radius:30px;border:1px solid #1d2b23;padding:10px 8px;display:flex;flex-direction:column;gap:8px;position:relative;overflow:hidden}
+.top{display:flex;align-items:center;min-height:52px}
+.top .sp{width:48px}
+.top .half{flex:1;display:flex;justify-content:center}
+.counter{display:flex;align-items:center;gap:6px;font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
+.counter svg{width:18px;height:18px;fill:none;stroke:var(--tx2);stroke-width:2}
+.counter.warn{color:var(--warn)}
+#smiley{width:48px;height:48px;border-radius:12px;border:2px solid;display:grid;place-items:center;font-size:26px;cursor:pointer;background:none;padding:0}
+.menuwrap{position:relative}
+.iconbtn{width:48px;height:48px;border:0;background:none;color:var(--tx);font-size:26px;border-radius:50%;cursor:pointer}
+.menu{position:absolute;right:0;top:50px;background:var(--surf2);border-radius:16px;padding:6px;width:176px;z-index:5;box-shadow:0 8px 24px #000a;display:none}
+.menu.on{display:block}
+.menu div{padding:12px 14px;border-radius:10px;font-size:15px;color:var(--tx);display:flex;gap:12px;align-items:center}
+.menu div span{color:var(--tx2);width:18px;text-align:center}
+.boardwrap{flex:1;position:relative;min-height:0;display:flex;align-items:center;justify-content:center}
+.frame{width:100%;padding:4px;border-radius:16px;border:1px solid}
+.inset{border-radius:12px;overflow:hidden;display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:1/1}
+.c{position:relative;display:grid;place-items:center;aspect-ratio:1/1;font:800 19px ui-monospace,Menlo,Consolas,monospace;min-width:0}
+.c svg{position:absolute;inset:0;width:100%;height:100%}
+.pill{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#070B09ec;border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--cyan);white-space:nowrap;display:none;z-index:3}
+.zoom{position:absolute;right:10px;bottom:10px;background:#070B09c7;border-radius:22px;display:none;flex-direction:column;z-index:3}
+.zoom.on{display:flex}
+.zoom b{width:40px;height:40px;display:grid;place-items:center;color:var(--tx);font-size:18px;font-weight:600}
+.bottom{display:flex;gap:8px;align-items:center;padding-bottom:4px}
+.gesture{flex:1;min-height:44px;border-radius:22px;background:#27d8842b;color:var(--acc);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;border:0}
+.gesture.flag{background:#e3b3412b;color:var(--warn)}
+.hint{width:44px;height:44px;border-radius:50%;background:var(--surf);border:0;color:var(--cyan);font-size:20px;cursor:pointer}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.ctrl button,.chip{background:var(--surf2);color:var(--tx);border:0;border-radius:18px;padding:10px 16px;font-size:13px;cursor:pointer}
+.ctrl button.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.sheet{width:360px;background:var(--surf);border-radius:24px 24px 0 0;padding:10px 0 18px}
+.sheet .h{width:32px;height:4px;border-radius:2px;background:var(--mut);margin:0 auto 12px}
+.sheet h3{margin:0 20px 12px;font-size:16px}
+.cards{display:flex;gap:10px;overflow-x:auto;padding:0 16px 4px}
+.card{flex:0 0 96px;border-radius:16px;background:var(--surf2);padding:8px;text-align:center;cursor:pointer;font-size:12px}
+.card.on{background:var(--sel);outline:2px solid var(--acc);color:var(--acc)}
+.card .mini{width:80px;height:80px;margin:0 auto 6px;border-radius:8px;padding:4px;display:grid;grid-template-columns:repeat(3,1fr)}
+.sheet p{margin:10px 20px 0;color:var(--tx2);font-size:12px}
+.modal{width:340px;background:var(--surf);border-radius:24px;border:1px solid #213329;padding:16px}
+.modal h3{margin:0 0 12px;font-size:18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m{min-height:52px;border-radius:14px;background:var(--surf2);display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:13px;font-weight:600}
+.m.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.desc{color:var(--tx2);font-size:12px;margin:10px 4px 14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.d{min-height:60px;border-radius:14px;background:var(--surf2);text-align:center;padding:10px 6px;font-size:13px;font-weight:600}
+.d small{display:block;color:var(--tx2);font-weight:400;font-size:11px;margin-top:2px}
+.d.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.start{margin-top:16px;min-height:52px;border-radius:26px;background:var(--acc);color:#052113;display:grid;place-items:center;font-weight:800}
+.gesture{font-weight:800;font-size:15px;background:#27d88440}
+.gesture.flag{background:#e3b34140}
+.frame{overflow:hidden}
+.pan{width:max-content;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%)}
+.dlg{width:340px;background:var(--surf);border-radius:24px;border:1px solid #213329;overflow:hidden}
+.dlg .hd{display:flex;align-items:center;padding:12px 8px 6px 20px;font-size:18px;font-weight:600}
+.dlg .hd span{flex:1}.dlg .hd i{font-style:normal;color:var(--tx2);width:40px;height:40px;display:grid;place-items:center;font-size:20px}
+.dlg .bd{padding:8px 16px 16px}
+.lbl{font-size:12px;color:var(--tx2);margin:14px 2px 8px}.lbl:first-child{margin-top:0}
+.chips{display:flex;gap:8px}
+.chip2{flex:1;min-height:48px;border-radius:12px;background:var(--surf2);display:grid;place-items:center;text-align:center;font-size:12.5px;padding:4px;line-height:1.25}
+.chip2.on{background:var(--sel);outline:1.5px solid var(--acc);color:var(--acc)}
+.group{background:var(--surf2);border-radius:16px;padding:4px 0;margin-top:16px}
+.trow{display:flex;align-items:center;gap:12px;padding:8px 14px}
+.trow div{flex:1}.trow b{display:block;font-weight:500;font-size:15px}.trow small{color:var(--tx2);font-size:11px;line-height:1.3}
+.sw{width:46px;height:26px;border-radius:13px;background:var(--surf);border:1.5px solid #2a3d33;position:relative}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:var(--tx2)}
+.sw.on{background:var(--acc);border-color:var(--acc)}.sw.on:after{left:23px;background:var(--surf)}
+.srow{display:flex;align-items:center;background:var(--surf2);border-radius:12px;padding:10px 14px;margin:6px 0}
+.srow div{flex:1;font-size:14px;font-weight:600}.srow small{display:block;color:var(--tx2);font-weight:400;font-size:12px}
+.srow em{font:700 17px ui-monospace,Menlo,monospace;font-style:normal;color:var(--acc)}
+.sub{font-size:13px;color:var(--cyan);font-weight:600;margin:12px 0 4px}
+.pillbtn{min-height:48px;border-radius:24px;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--surf2)}
+.pillbtn.pri{background:var(--acc);color:#052113;font-weight:800}
+.pillbtn.red{background:#ff5a5224;color:#FF6B63}
+.ic{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:30px;margin:6px auto 10px}
+.phone,.sheet,.modal,.dlg{color:var(--tx)}
+.counter svg{width:20px;height:20px;color:var(--tx2)}
+.menu div span{display:grid;place-items:center}
+.menu div span svg,.iconbtn svg{width:22px;height:22px}
+.hint svg{width:22px;height:22px}
+.gesture svg{width:20px;height:20px}
+.tbl{border-collapse:separate;border-spacing:6px;font-size:12px}
+.tbl th{font-weight:600;color:var(--tx2);padding:4px 6px;text-align:center}
+.tbl td.fn{color:var(--tx);text-align:right;padding-right:8px;white-space:nowrap}
+.tbl td.ic2{border-radius:12px;width:78px;height:50px;text-align:center}
+.tbl td.ic2 svg{width:26px;height:26px;vertical-align:middle}
+.tbl td.ic2 small{display:block;font-size:9.5px;opacity:.75;margin-top:1px}
+.note{max-width:760px;color:var(--tx2);font-size:13px;line-height:1.55}
+.note b{color:var(--tx)}
+</style>
+</head>
+<body>
+<h1>Dò Mìn · giao diện tối giản, bản giai đoạn 2 (mockup xem trước, không phải app thật)</h1>
+
+<div class="row">
+  <div>
+    <div class="phone" id="phone">
+      <div class="top">
+        <div class="sp"></div>
+        <div class="half"><div class="counter"><span data-ic="mines"></span><span id="mines">010</span></div></div>
+        <button id="smiley" aria-label="Chơi lại">🙂</button>
+        <div class="half"><div class="counter" id="timerBox"><span data-ic="timer"></span><span id="timer">000</span></div></div>
+        <div class="menuwrap">
+          <button class="iconbtn" id="menuBtn" aria-label="Menu"><span data-ic="menu"></span></button>
+          <div class="menu" id="menu">
+            <div><span data-ic="modes"></span>Chế độ</div>
+            <div><span data-ic="texture"></span>Texture</div>
+            <div><span data-ic="stats"></span>Kỷ lục</div>
+            <div><span data-ic="settings"></span>Cài đặt</div>
+          </div>
+        </div>
+      </div>
+      <div class="boardwrap">
+        <div class="frame" id="frame"><div class="inset" id="inset"></div></div>
+        <div class="pill" id="pill">Ô an toàn đã được đánh dấu</div>
+        <div class="zoom" id="zoom"><b>＋</b><b>－</b><b>◎</b></div>
+      </div>
+      <div class="bottom">
+        <button class="gesture" id="gesture">☝ Chạm: Mở • Giữ: Cờ</button>
+        <button class="hint" aria-label="Gợi ý"><span data-ic="hint"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:18px;align-items:center">
+    <div class="sheet">
+      <div class="h"></div>
+      <h3>Texture</h3>
+      <div class="cards" id="cards"></div>
+      <p id="texDesc"></p>
+    </div>
+    <div class="ctrl">
+      <button id="btnLost">Xem ván thua (cờ gạch X)</button>
+      <button id="btnBig">Bàn Khó 30×16</button>
+      <button id="btnZoom">Giả lập đã phóng to</button>
+      <button id="btnPill">Hiện thông báo nhỏ</button>
+      <button id="btnMenu">Mở menu</button>
+    </div>
+    <div class="modal">
+      <h3>Chế độ</h3>
+      <div class="grid2">
+        <div class="m on">▦ Cổ điển</div><div class="m">◔ Không đoán</div>
+        <div class="m">⏱ Tính giờ</div><div class="m">◌ Sương mù</div>
+        <div class="m">♡ Sinh tồn</div><div class="m">∞ Liên hoàn</div>
+      </div>
+      <div class="desc">Luật Windows chuẩn, lần mở đầu luôn an toàn.</div>
+      <div class="grid3">
+        <div class="d on">Dễ<small>9×9 • 10 mìn</small></div>
+        <div class="d">Trung bình<small>16×16 • 40 mìn</small></div>
+        <div class="d">Khó<small>30×16 • 99 mìn</small></div>
+      </div>
+      <div class="m" style="margin-top:8px;justify-content:space-between;min-height:48px"><span>Tuỳ chỉnh</span><small style="color:var(--tx2);font-weight:400">12×12 • 24 mìn</small></div>
+      <div class="start">Bắt đầu</div>
+    </div>
+  </div>
+</div>
+
+<h1 style="margin-top:6px">Các hộp thoại khác</h1>
+<div class="row">
+  <div class="dlg"><div class="hd"><span>Cài đặt</span><i>✕</i></div><div class="bd">
+    <div class="lbl">Ngôn ngữ</div>
+    <div class="chips"><div class="chip2 on">Tiếng Việt</div><div class="chip2">English</div></div>
+    <div class="lbl">Kiểu điều khiển</div>
+    <div class="chips"><div class="chip2 on">Chạm: Mở • Giữ: Cờ</div><div class="chip2">Chạm: Cờ • Giữ: Mở</div></div>
+    <div class="lbl">Tốc độ nhấn giữ</div>
+    <div class="chips"><div class="chip2">Nhanh<br>220ms</div><div class="chip2 on">Vừa<br>300ms</div><div class="chip2">Chuẩn<br>420ms</div></div>
+    <div class="group">
+      <div class="trow"><div><b>Tự cắm cờ khi chạm số</b><small>Số khớp số ô ẩn thì tự cắm cờ</small></div><span class="sw on"></span></div>
+      <div class="trow"><div><b>Dấu hỏi (?)</b><small>Cờ → ? → Trống</small></div><span class="sw"></span></div>
+      <div class="trow"><div><b>Nhấn số để mở nhanh</b><small>Chạm số khi đã đủ cờ xung quanh</small></div><span class="sw on"></span></div>
+      <div class="trow"><div><b>Rung phản hồi</b><small>Rung nhẹ khi mở ô, cắm cờ hoặc chạm mìn</small></div><span class="sw on"></span></div>
+      <div class="trow"><div><b>Âm thanh retro</b><small>Tiếng click và cảnh báo nhẹ</small></div><span class="sw on"></span></div>
+    </div>
+  </div></div>
+
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="dlg"><div class="hd"><span>Kỷ lục</span><i>✕</i></div><div class="bd">
+      <div class="sub" style="margin-top:0">Cổ điển</div>
+      <div class="srow"><div>Dễ<small>Thắng 1/2 (50%)</small></div><span style="text-align:right;font-size:11px;color:var(--mut)">Tốt nhất<br><em>147s</em></span></div>
+      <div class="srow"><div>Khó<small>Thắng 0/1 (0%)</small></div><span style="text-align:right;font-size:11px;color:var(--mut)">Tốt nhất<br><em style="color:var(--mut)">—</em></span></div>
+      <div class="pillbtn red" style="margin-top:14px">🗑 Xoá kỷ lục</div>
+    </div></div>
+
+    <div class="dlg"><div class="hd"><span>Bạn đã thắng!</span><i>✕</i></div><div class="bd" style="text-align:center">
+      <div class="ic" style="background:#27d8842e;color:var(--acc)">🏆</div>
+      <div style="display:inline-block;background:var(--sel);color:var(--acc);border-radius:10px;padding:5px 12px;font-size:12px;font-weight:600">✦ Kỷ lục mới!</div>
+      <p style="font-size:16px;margin:12px 0 16px">Hoàn thành trong 147 giây</p>
+      <div class="pillbtn pri">Ván mới</div>
+      <div class="chips" style="margin-top:8px"><div class="pillbtn" style="flex:1">Chế độ</div><div class="pillbtn" style="flex:1">Đóng</div></div>
+    </div></div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="dlg"><div class="hd"><span>Nổ mìn!</span><i>✕</i></div><div class="bd" style="text-align:center">
+      <div class="ic" style="background:#ff5a5230;color:#FF6B63">!</div>
+      <p style="font-size:16px;margin:4px 0 16px">Đã mở 38/71 ô an toàn</p>
+      <div class="pillbtn pri">Ván mới</div>
+      <div class="chips" style="margin-top:8px"><div class="pillbtn" style="flex:1">Chế độ</div><div class="pillbtn" style="flex:1">Đóng</div></div>
+    </div></div>
+    <div class="dlg"><div class="hd"><span>Chơi lại?</span><i>✕</i></div><div class="bd">
+      <p style="margin:2px 0 16px;color:var(--tx2);font-size:15px">Ván đang chơi sẽ bị bỏ.</p>
+      <div class="chips"><div class="pillbtn" style="flex:1">Huỷ</div><div class="pillbtn pri" style="flex:1">Ván mới</div></div>
+    </div></div>
+  </div>
+</div>
+
+<h1 style="margin-top:6px">Chủ đề: icon riêng, chức năng giữ nguyên</h1>
+<div class="note" style="margin-top:-8px">Chọn texture ở thanh Texture để đổi chủ đề: bảng màu app, icon và cả màn bên trên đổi theo. Tên nút, vị trí và hành vi không đổi; chỉ hình icon và màu đổi.</div>
+<div id="iconSheet" style="overflow-x:auto;max-width:100%"></div>
+
+<div class="note">
+  <b>Điểm chính:</b> bàn cờ chiếm phần lớn màn hình; phía trên chỉ có số mìn, mặt cười, đồng hồ và nút menu ba chấm; phía dưới chỉ có nút đảo Chạm/Giữ và Gợi ý. Nút phóng to, thu nhỏ, vừa khung chỉ hiện khi đã phóng to hoặc bàn lớn. Khung bàn cờ ôm sát bàn, không có dải trống; bàn Khó rộng hơn màn dọc nên mép mờ dần để báo còn phần bị cắt (nút 'Bàn Khó 30×16'). Chạm một texture ở thanh bên cạnh để xem bàn cờ đổi ngay (trong app, thanh này là bottom sheet trong suốt phía dưới bàn cờ). Mỗi texture có chất liệu ô, lá cờ và quả mìn khác hẳn nhau.
+</div>
+
+<script>
+const T = {
+ classic:{n:"Cổ điển 95",d:"Viền nổi 3D xám bạc, LCD đỏ và mặt cười huyền thoại.",frame:"#C6C6C6",fh:"#fff",inset:"#707070",un:"#CFCFCF",un2:"#C8C8C8",uh:"#fff",us:"#6D6D6D",rev:"#B0B0B0",rev2:"#AAAAAA",grid:"#6F6F6F",nums:["#0000E6","#007800","#D90000","#00007A","#7A0000","#007878","#111","#555"],flag:"#E61919",pole:"#111",mine:"#111",acc:"#333",wrong:"#E61919",face:"#FFE600",bevel:true},
+ tonal:{n:"Phẳng tối",d:"Xanh đêm phẳng sắc nét, dễ nhìn khi chơi lâu.",frame:"#13211B",fh:"#4B7A64",inset:"#050A08",un:"#3F6B57",un2:"#37604E",uh:"#86C4A8",us:"#1C3328",rev:"#0A110E",rev2:"#0F1914",grid:"#2E4D3F",nums:["#56E1F5","#3CF096","#FF807A","#C0A5FF","#F2C14E","#47E5D1","#F5FBF7","#B5CEC2"],flag:"#2FE58E",pole:"#F0FAF4",mine:"#FF7A74",acc:"#FFB04D",wrong:"#FF5A52",face:"#2FE58E"},
+ blue:{n:"Bản vẽ",d:"Nền xanh kỹ thuật với lưới kẻ trắng và ký hiệu đo đạc.",frame:"#123354",fh:"#69A9E0",inset:"#071A2C",un:"#3A7FBF",un2:"#3274B3",uh:"#B4DBFA",us:"#164570",rev:"#0A1F33",rev2:"#0D2740",grid:"#8AC8F5b0",nums:["#85E8FF","#96FAAB","#FF9185","#E0C2FF","#FFD36E","#7CF7EA","#fff","#C2DCF5"],flag:"#FFCC4D",pole:"#F5FAFF",mine:"#FF887A",acc:"#85E8FF",wrong:"#FF6B5E",face:"#FFCC4D"},
+ wood:{n:"Gỗ ấm",d:"Ván gỗ sồi bo góc có vân và mắt gỗ, nền giấy ngà.",frame:"#4D3321",fh:"#7D553A",inset:"#332115",un:"#B07F4F",un2:"#A8774A",uh:"#E0B988",us:"#6B4526",rev:"#FAF1DE",rev2:"#F3E7CF",grid:"#B89F78",nums:["#1E5693","#2B6E38","#B32A22","#4B2E7A","#7A3B12","#176B6B","#261A12","#6E5D4B"],flag:"#C92A2A",pole:"#332115",mine:"#2B2118",acc:"#D9A441",wrong:"#C41E1E",face:"#F5C84B"},
+ stone:{n:"Đá sáng",d:"Phiến đá cát bo tròn, tương phản cao ngoài trời sáng.",frame:"#E3DDD3",fh:"#fff",inset:"#B9B0A0",un:"#978E80",un2:"#8F8678",uh:"#E8E2D6",us:"#5E574C",rev:"#FBF8F3",rev2:"#F3EEE6",grid:"#CFC6B8",nums:["#1F5FA6","#227A4B","#C93B2B","#51388A","#8C4118","#0E7474","#1C1E21","#6B655D"],flag:"#C94A38",pole:"#262A30",mine:"#262A30",acc:"#4C525C",wrong:"#D62F1F",face:"#F2C94C"},
+ crt:{n:"CRT cổ",d:"Màn hình xanh phosphor kiểu máy tính thập niên 80.",frame:"#0D1B10",fh:"#5BC574",inset:"#030803",un:"#2F7A44",un2:"#296B3B",uh:"#7BFFA6",us:"#123A1F",rev:"#050E07",rev2:"#08140B",grid:"#22633A",nums:["#5CF28B","#8FF5D8","#FFC845","#B3FA5C","#FF9B57","#5CF0FA","#EBFFF0","#66B87B"],flag:"#FFC845",pole:"#5CF28B",mine:"#FF7A52",acc:"#FFC845",wrong:"#FF5A3A",face:"#5CF28B"}
+};
+// '.' hidden  digits 0-8 opened  F flag  W wrong flag (only when lost)  M mine (only when lost)  E exploded
+const MAP = [
+ "000011..." ,
+ "00001F..." ,
+ "112101..." ,
+ "..F10112.".slice(0,9),
+ "..21001F.",
+ "..1000112",
+ "..1000001".replace("1","1"),
+ "2.1122100",
+ "FM.1.F100"
+];
+// plain board layout (playing)
+const PLAY = ["000011...","00001F...","11210....","..F1011..","..21001F.","..1000112","..1000001","2.1122100","F..1.F100"];
+// lost board: hidden mines become M, wrong flag W, exploded E
+const LOST = ["000011M..","00001F...","1121MM...","..F1011M.","M.21001F.","..1000112","M.1000001","2M1122100","W.E1MW100".replace("W.E","W.E")];
+
+let tex="classic", lost=false;
+
+function svgFlag(t,id){
+ const T_=T[id]; const f=T_.flag,p=T_.pole;
+ const px=(c,r,col)=>`<rect x="${c*12.5+.5}" y="${r*12.5+.5}" width="11.5" height="11.5" fill="${col}"/>`;
+ switch(id){
+  case"classic":return `<path d="M30 16L84 38L30 60Z" fill="${f}"/><rect x="26" y="16" width="7" height="58" fill="${p}"/><rect x="17" y="72" width="34" height="9" fill="${p}"/><rect x="12" y="80" width="56" height="9" fill="${p}"/>`;
+  case"tonal":return `<path d="M50 84L28 48H72Z" fill="${f}"/><circle cx="50" cy="40" r="25" fill="${f}"/><circle cx="50" cy="40" r="11" fill="${T_.un}"/><circle cx="50" cy="40" r="5" fill="${p}"/>`;
+  case"blue":return `<line x1="50" y1="16" x2="50" y2="82" stroke="${p}" stroke-width="5"/><path d="M50 16L78 42L50 66L22 42Z" fill="${f}" stroke="${p}" stroke-width="4"/><circle cx="50" cy="43" r="7" fill="${T_.un}"/><path d="M50 74L72 86H28Z" fill="${p}"/>`;
+  case"wood":return `<line x1="50" y1="12" x2="50" y2="24" stroke="${p}" stroke-width="5"/><circle cx="50" cy="12" r="6" fill="#E6B54C"/><path d="M26 24H74V82L50 65L26 82Z" fill="${f}" stroke="#2B1B1180" stroke-width="3"/><line x1="19" y1="24" x2="81" y2="24" stroke="${p}" stroke-width="6" stroke-linecap="round"/><circle cx="18" cy="24" r="5.5" fill="#E6B54C"/><circle cx="82" cy="24" r="5.5" fill="#E6B54C"/><circle cx="50" cy="45" r="6.5" fill="#F5D882"/>`;
+  case"stone":return `<path d="M59 24L82 26L72 42L82 58L59 56Z" fill="${f}" opacity=".78"/><path d="M27 18L61 21V53L27 50Z" fill="${f}"/><line x1="27" y1="16" x2="27" y2="80" stroke="${p}" stroke-width="5.5" stroke-linecap="round"/><circle cx="27" cy="16" r="4.5" fill="${p}"/>`;
+  default:return [[3,1],[4,1],[5,1],[3,2],[4,2],[5,2],[6,2],[3,3],[4,3],[5,3]].map(([c,r])=>px(c,r,f)).join("")+[1,2,3,4,5,6].map(r=>px(2,r,p)).join("")+px(1,6,p)+px(3,6,p);
+ }
+}
+function svgMine(t,id,boom){
+ const T_=T[id]; const b=boom&&id==="classic"?"#000":T_.mine, a=T_.acc;
+ switch(id){
+  case"classic":{let s="";for(let i=0;i<8;i++){const an=i*Math.PI/4,l=i%2?33:39;s+=`<line x1="50" y1="50" x2="${50+Math.cos(an)*l}" y2="${50+Math.sin(an)*l}" stroke="${b}" stroke-width="8.5"/>`}return s+`<circle cx="50" cy="50" r="25" fill="${b}"/><rect x="35" y="35" width="10" height="10" fill="#fff"/>`}
+  case"tonal":return `<rect x="42" y="22" width="16" height="12" rx="3" fill="${T_.pole}"/><path d="M50 22Q62 14 74 21" stroke="#FFE5E3" stroke-width="5.5" fill="none" stroke-linecap="round"/><circle cx="75" cy="21" r="8.5" fill="${a}"/><circle cx="48" cy="56" r="26" fill="${b}"/><path d="M30 46A22 22 0 0 1 42 34" stroke="#FFE5E3" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  case"blue":return `<circle cx="50" cy="50" r="30" fill="none" stroke="${b}" stroke-width="6"/><circle cx="50" cy="50" r="16" fill="none" stroke="${a}" stroke-width="4.5"/><circle cx="50" cy="50" r="7" fill="${b}"/><path d="M8 50H30M70 50H92M50 8V30M50 70V92" stroke="#fff" stroke-width="6"/>`;
+  case"wood":return `<line x1="50" y1="30" x2="60" y2="16" stroke="#9C7244" stroke-width="6.5" stroke-linecap="round"/><circle cx="61" cy="16" r="6.5" fill="#FFA52E"/><circle cx="50" cy="54" r="27" fill="${b}"/><rect x="24" y="49.5" width="52" height="9" fill="#D9A441"/><circle cx="35" cy="54" r="3" fill="#332115"/><circle cx="50" cy="54" r="3" fill="#332115"/><circle cx="65" cy="54" r="3" fill="#332115"/><circle cx="40" cy="42" r="5" fill="#D9C09C"/>`;
+  case"stone":{let s="";for(let i=0;i<6;i++){const an=i*Math.PI/3-Math.PI/2,pr=an+Math.PI/2,tx=50+Math.cos(an)*41,ty=50+Math.sin(an)*41;s+=`<path d="M${tx} ${ty}L${50+Math.cos(pr)*9} ${50+Math.sin(pr)*9}L${50-Math.cos(pr)*9} ${50-Math.sin(pr)*9}Z" fill="${b}"/>`}return s+`<circle cx="50" cy="50" r="20" fill="${b}"/><circle cx="50" cy="50" r="7.6" fill="${T_.rev}"/>`}
+  default:{const px=(c,r,col)=>`<rect x="${c*12.5+.5}" y="${r*12.5+.5}" width="11.5" height="11.5" fill="${col}"/>`;
+   const body=[[3,1],[4,1],[2,2],[3,2],[4,2],[5,2],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[2,5],[3,5],[4,5],[5,5],[3,6],[4,6],[1,1],[6,1],[1,6],[6,6]];
+   return body.map(([c,r])=>px(c,r,b)).join("")+px(3,3,a)}
+ }
+}
+function svgX(id){
+ const T_=T[id]; const light=["wood","stone","classic"].includes(id);
+ const back=light?"#101010f2":"#fffffff2";
+ return `<g stroke-linecap="round"><path d="M14 14L86 86M86 14L14 86" stroke="${back}" stroke-width="22"/><path d="M14 14L86 86M86 14L14 86" stroke="${T_.wrong}" stroke-width="13"/></g>`;
+}
+function tileStyle(id,r,c,size){
+ const t=T[id], alt=(r+c)%2, un=alt?t.un2:t.un;
+ switch(id){
+  case"classic":return `background:${un};border:${Math.max(2,size*.115)}px solid;border-color:${t.uh} ${t.us} ${t.us} ${t.uh}`;
+  case"tonal":return `margin:${size*.06}px;border-radius:${size*.14}px;background:${un};border:1px solid ${t.uh}`;
+  case"blue":return `margin:1px;background:repeating-linear-gradient(135deg,rgba(230,244,255,.4) 0 1px,transparent 1px ${size*.28}px),${un};border:1px solid ${t.uh}88`;
+  case"wood":return `margin:${size*.05}px;border-radius:${size*.1}px;background:repeating-linear-gradient(0deg,rgba(58,36,18,.4) 0 1px,transparent 1px ${size*.24}px),${un};box-shadow:0 ${size*.045}px 0 ${t.us},inset 0 1px 0 ${t.uh}`;
+  case"stone":return `margin:${size*.06}px;border-radius:${size*.2}px;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.4),transparent 55%),radial-gradient(circle at 70% 70%,rgba(255,255,255,.18) 0 2px,transparent 3px),${un};box-shadow:${size*.015}px ${size*.05}px 0 ${t.us};border:1px solid ${t.uh}`;
+  default:return `margin:1px;background:repeating-linear-gradient(0deg,rgba(4,26,11,.45) 0 1px,transparent 1px ${size*.18}px),${un};border:1px solid ${t.uh}`;
+ }
+}
+function cell(id,ch,r,c,size){
+ const t=T[id],alt=(r+c)%2;
+ const base=`font-size:${size*.58}px;`;
+ const rev=`background:${alt?t.rev2:t.rev};box-shadow:inset 0 0 0 1px ${t.grid};`;
+ if(ch==="."||ch==="F") {
+   const f=ch==="F"?`<svg viewBox="0 0 100 100">${svgFlag(t,id)}</svg>`:"";
+   return `<div class="c" style="${base}${tileStyle(id,r,c,size)}">${f}</div>`;
+ }
+ if(ch==="W") return `<div class="c" style="${base}${rev}"><div style="position:absolute;inset:0;background:${t.wrong}44"></div><svg viewBox="0 0 100 100">${svgFlag(t,id)}${svgX(id)}</svg></div>`;
+ if(ch==="M") return `<div class="c" style="${base}${rev}"><svg viewBox="0 0 100 100">${svgMine(t,id,false)}</svg></div>`;
+ if(ch==="E") return `<div class="c" style="${base}background:${id==="classic"?"#E62222":"#A82C28"};box-shadow:inset 0 0 0 1px ${t.grid}"><svg viewBox="0 0 100 100">${svgMine(t,id,true)}</svg></div>`;
+ const n=+ch;
+ return `<div class="c" style="${base}${rev}color:${n?t.nums[n-1]:"inherit"}">${n||""}</div>`;
+}
+
+// ===== Chủ đề: icon + bảng màu app theo texture =====
+const GEAR=(n,ro,ri,hole)=>{const st=2*Math.PI/n;let d="";for(let i=0;i<n;i++){const a=i*st-Math.PI/2,w1=.3*st,w2=.17*st;
+ const pts=[[a-w1,ri],[a-w2,ro],[a+w2,ro],[a+w1,ri]].map(([t,r])=>[12+Math.cos(t)*r,12+Math.sin(t)*r].map(v=>v.toFixed(2)).join(" "));
+ d+=(i?"L":"M")+pts.join("L")}
+ return `<path d="${d}Z"/><circle cx="12" cy="12" r="${hole}"/>`};
+const STAR=()=>{let pts=[];for(let i=0;i<10;i++){const r=i%2?4.6:10,a=i*Math.PI/5-Math.PI/2;pts.push((12+Math.cos(a)*r).toFixed(2)+","+(12.8+Math.sin(a)*r).toFixed(2))}return `<polygon points="${pts.join(" ")}"/>`};
+const SUN=()=>{let r='<circle cx="12" cy="12" r="4.2"/>';for(let i=0;i<8;i++){const a=i*Math.PI/4;r+=`<path d="M${(12+Math.cos(a)*7).toFixed(2)} ${(12+Math.sin(a)*7).toFixed(2)}L${(12+Math.cos(a)*10).toFixed(2)} ${(12+Math.sin(a)*10).toFixed(2)}"/>`}return r};
+const SWORD='<path d="M4 4l10 10M11 17l6-6M16 16l3.5 3.5"/><circle cx="20.5" cy="20.5" r="1.2" fill="currentColor"/>';
+const GL={
+ dots:'<circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/>',
+ dotsSq:'<rect x="9.5" y="2.5" width="5" height="5" fill="currentColor" stroke="none"/><rect x="9.5" y="9.5" width="5" height="5" fill="currentColor" stroke="none"/><rect x="9.5" y="16.5" width="5" height="5" fill="currentColor" stroke="none"/>',
+ grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+ bomb:'<circle cx="10.5" cy="14" r="7" fill="currentColor"/><path d="M15.5 9l3.5-3.5M18 3.5l.6 2.2 2.2.6"/><path d="M7 12a4 4 0 0 1 2.2-2.2" stroke="var(--surf)" stroke-opacity=".7"/>',
+ checker:'<rect x="3.5" y="3.5" width="17" height="17" rx="1"/><rect x="3.5" y="3.5" width="8.5" height="8.5" fill="currentColor"/><rect x="12" y="12" width="8.5" height="8.5" fill="currentColor"/>',
+ palette:'<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="8" cy="10" r="1.1" fill="currentColor"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/><circle cx="16" cy="10" r="1.1" fill="currentColor"/>',
+ trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 13v4M8 20h8M10 17h4"/>',
+ gear:GEAR(8,9.6,7,2.8), gearThick:GEAR(6,10,6.6,3.1),
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+ flag:'<path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/>',
+ clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+ swords:`<g>${SWORD}</g><g transform="translate(24 0) scale(-1 1)">${SWORD}</g>`,
+ planks:'<rect x="3.5" y="4" width="17" height="4" rx="1"/><rect x="3.5" y="10" width="17" height="4" rx="1"/><rect x="3.5" y="16" width="17" height="4" rx="1"/><circle cx="7" cy="6" r=".6" fill="currentColor"/><circle cx="17" cy="12" r=".6" fill="currentColor"/><circle cx="8" cy="18" r=".6" fill="currentColor"/>',
+ crown:'<path d="M4 18h16M4 18L3 7l5 4 4-6 4 6 5-4-1 11"/>',
+ hammer:'<path d="M14 4l6 6-2.5 2.5-6-6zM12.5 11.5L4.5 19.5"/>',
+ lantern:'<path d="M9 3h6M12 3v2M8 9a4 4 0 0 1 8 0v8H8zM7 17h10M10 21h4M12 10.5v4"/>',
+ hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+ compass:'<circle cx="12" cy="4.5" r="1.6"/><path d="M12 6.1L6 21M12 6.1L18 21M8.2 15h7.6"/>',
+ setsq:'<path d="M4 20V4l16 16z"/><path d="M7.5 16v-4.5M7.5 16h4.5"/>',
+ medal:'<circle cx="12" cy="15" r="5"/><path d="M9 3.5l3 6.5 3-6.5M12 12.5v5"/>',
+ sliders:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--surf)"/><circle cx="15" cy="12" r="2" fill="var(--surf)"/><circle cx="8" cy="17" r="2" fill="var(--surf)"/>',
+ target:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+ stopwatch:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5M12 3v3M18.5 6.5L20 5"/>',
+ mountain:'<path d="M3 20l6.5-11 4 6.5 2.5-3.5 5 8z"/>',
+ pebbles:'<ellipse cx="12" cy="17.5" rx="8" ry="3.3"/><ellipse cx="12" cy="11.5" rx="5.6" ry="2.8"/><ellipse cx="12" cy="6.5" rx="3.2" ry="2.1"/>',
+ star:STAR(), sun:SUN()
+};
+// pixel (CRT) 8x8
+const PX={
+ menu:["........","...##...","...##...","........","...##...","...##...","........","...##..."].map((r,i)=>i==7?"...##...":r),
+ modes:["..#..#..","...##...","..####..",".##..##.","########","#.####.#","#.#..#.#","...##..."],
+ texture:["##..##..","##..##..","..##..##","..##..##","##..##..","##..##..","..##..##","..##..##"],
+ stats:["########","#.####.#","#.####.#",".######.","..####..","...##...","...##...","..####.."],
+ settings:["...##...",".######.","###..###","##....##","##....##","###..###",".######.","...##..."],
+ hint:["..####..",".######.",".##..##.",".######.","..####..","..####..","...##...","..####.."],
+ mines:["#####...","######..","#####...","#.......","#.......","#.......","#.......","####...."],
+ timer:["########",".######.","..####..","...##...","...##...","..####..",".######.","########"]
+};
+const IC={
+ classic:{menu:'dotsSq',modes:'bomb',texture:'checker',stats:'trophy',settings:'gear',hint:'bulb',mines:'flag',timer:'clock'},
+ tonal:{menu:'dots',modes:'grid',texture:'palette',stats:'trophy',settings:'gear',hint:'bulb',mines:'flag',timer:'clock'},
+ blue:{menu:'dots',modes:'compass',texture:'setsq',stats:'medal',settings:'sliders',hint:'bulb',mines:'target',timer:'stopwatch'},
+ wood:{menu:'dots',modes:'swords',texture:'planks',stats:'crown',settings:'hammer',hint:'lantern',mines:'flag',timer:'hourglass'},
+ stone:{menu:'dots',modes:'mountain',texture:'pebbles',stats:'star',settings:'gearThick',hint:'sun',mines:'flag',timer:'clock'},
+ crt:{}
+};
+const ICST={classic:[2.6,'square','miter'],tonal:[2,'round','round'],blue:[1.3,'butt','miter'],wood:[2.2,'round','round'],stone:[2.4,'round','round']};
+const ICNAME={classic:{bomb:"Quả bom",gear:"Bánh răng"},tonal:{},blue:{compass:"Com-pa",sliders:"Thanh trượt"},wood:{swords:"Hai thanh kiếm",hammer:"Cái búa",lantern:"Đèn lồng"},stone:{mountain:"Ngọn núi",sun:"Mặt trời"},crt:{}};
+const PAL={
+ classic:{bg:"#101010",surf:"#1C1C1C",surf2:"#2A2A2A",sel:"#3A2A28",acc:"#FF4B3E",cyan:"#FFD84D",tx:"#F2F2F2",tx2:"#B5B5B5",mut:"#7A7A7A"},
+ tonal:{bg:"#070B09",surf:"#0D1511",surf2:"#142019",sel:"#16352A",acc:"#27D884",cyan:"#3FD8EE",tx:"#EBF5EF",tx2:"#93ABA0",mut:"#637A6F"},
+ blue:{bg:"#06121F",surf:"#0B1D31",surf2:"#112B46",sel:"#17406B",acc:"#5CB8FF",cyan:"#85E8FF",tx:"#EAF4FF",tx2:"#8FB0CF",mut:"#5E7C99"},
+ wood:{bg:"#1B120B",surf:"#271A10",surf2:"#34241A",sel:"#4A3320",acc:"#E0A458",cyan:"#F5D882",tx:"#F7EBDD",tx2:"#C2A88B",mut:"#8A7058"},
+ stone:{bg:"#F2EEE6",surf:"#FBF8F3",surf2:"#EDE7DC",sel:"#DCEBDD",acc:"#2F7D5B",cyan:"#1F6FA6",tx:"#262A30",tx2:"#5E574C",mut:"#948B7D"},
+ crt:{bg:"#020702",surf:"#07140A",surf2:"#0C2412",sel:"#11361B",acc:"#5CF28B",cyan:"#8FF5D8",tx:"#DDFBE5",tx2:"#6FB884",mut:"#3F7A52"}
+};
+function icon(theme,fn,size){
+ if(theme==="crt"){const rows=PX[fn];let r="";rows.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==="#")r+=`<rect x="${x*3}" y="${y*3}" width="3" height="3"/>`}));
+  return `<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none;shape-rendering:crispEdges">${r}</svg>`}
+ const [sw,cap,join]=ICST[theme];
+ return `<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:${sw};stroke-linecap:${cap};stroke-linejoin:${join}">${GL[IC[theme][fn]]}</svg>`}
+function applyTheme(id){
+ const P=PAL[id];
+ document.querySelectorAll(".phone,.sheet,.modal,.dlg").forEach(el=>{
+  el.style.setProperty("--bg",P.bg);el.style.setProperty("--surf",P.surf);el.style.setProperty("--surf2",P.surf2);el.style.setProperty("--sel",P.sel);
+  el.style.setProperty("--acc",P.acc);el.style.setProperty("--cyan",P.cyan);el.style.setProperty("--tx",P.tx);el.style.setProperty("--tx2",P.tx2);el.style.setProperty("--mut",P.mut);
+  if(el.classList.contains("phone"))el.style.background=P.bg});
+ document.querySelectorAll("[data-ic]").forEach(el=>{el.innerHTML=icon(id,el.dataset.ic)});
+ const light=id==="stone";
+ document.querySelectorAll(".start,.pillbtn.pri").forEach(el=>el.style.color=light?"#fff":"#052113");
+ buildSheet();
+}
+function buildSheet(){
+ const fns=[["menu","Menu"],["modes","Chế độ"],["texture","Texture"],["stats","Kỷ lục"],["settings","Cài đặt"],["hint","Gợi ý"],["mines","Số mìn"],["timer","Đồng hồ"]];
+ const ids=Object.keys(T);
+ let h='<table class="tbl"><tr><th></th>'+ids.map(i=>`<th>${T[i].n}</th>`).join("")+"</tr>";
+ fns.forEach(([fn,lb])=>{h+=`<tr><td class="fn">${lb}</td>`+ids.map(i=>{const P=PAL[i];const nm=(IC[i][fn]||"").length?(ICNAME[i][IC[i][fn]]||""):"";
+  return `<td class="ic2" style="background:${P.surf};color:${P.acc};outline:${i===tex?"2px solid "+P.acc:"1px solid "+P.mut+"55"}">${icon(i,fn)}<small>${nm}</small></td>`}).join("")+"</tr>"});
+ document.getElementById("iconSheet").innerHTML=h+"</table>";
+}
+
+let big=false;
+function bigRows(){
+ const rows=[];
+ for(let r=0;r<16;r++){let row="";for(let c=0;c<30;c++){
+  const h=(r*31+c*17+r*c)%9;let ch=".";
+  if(r>=4&&r<=10&&c>=8&&c<=19){ch=(r==4||r==10||c==8||c==19)?String(1+(h%2)):"0"}
+  else if(h==0)ch="F";
+  if(lost){if(ch==="."&&h==1)ch="M";if(r===12&&c===12)ch="W";if(r===7&&c===5)ch="E"}
+  row+=ch}rows.push(row)}
+ return rows}
+function render(){
+ const t=T[tex];
+ const frame=document.getElementById("frame"), inset=document.getElementById("inset");
+ frame.style.background=t.frame; frame.style.borderColor=t.fh+"b3";
+ inset.style.background=t.inset;
+ let rows,cols,size;
+ if(big){rows=bigRows();cols=30;size=20;inset.className="inset pan";inset.style.width=(cols*size)+"px";inset.style.marginLeft="-130px";inset.style.aspectRatio="auto";inset.style.gridTemplateColumns=`repeat(${cols},${size}px)`}
+ else{rows=lost?LOST:PLAY;cols=9;size=(360-16-8)/9;inset.className="inset";inset.style.width="";inset.style.marginLeft="";inset.style.aspectRatio="1/1";inset.style.gridTemplateColumns="repeat(9,1fr)"}
+ inset.innerHTML=rows.map((row,r)=>[...row.padEnd(cols,".").slice(0,cols)].map((ch,c)=>cell(tex,ch,r,c,size)).join("")).join("");
+ document.getElementById("zoom").classList.toggle("on",big||zoomOn);
+ const sm=document.getElementById("smiley");
+ sm.textContent=lost?"😵":"🙂"; sm.style.background=t.face+"33"; sm.style.borderColor=t.fh+"99";
+ document.getElementById("mines").textContent=big?"099":(lost?"004":"010");
+ const cards=document.getElementById("cards");
+ cards.innerHTML=Object.keys(T).map(id=>{
+  const mini=["1","2","F","3",".",".","0",".","M"].map((ch,i)=>cell(id,ch,Math.floor(i/3),i%3,24)).join("");
+  return `<div class="card ${id===tex?"on":""}" data-id="${id}"><div class="mini" style="background:${T[id].frame}">${mini}</div>${T[id].n}</div>`;
+ }).join("");
+ cards.querySelectorAll(".card").forEach(el=>el.onclick=()=>{tex=el.dataset.id;render()});
+ document.getElementById("texDesc").textContent=t.d;
+ applyTheme(tex);
+}
+let zoomOn=false;
+document.getElementById("btnBig").onclick=e=>{big=!big;e.target.classList.toggle("on",big);render()};
+document.getElementById("btnLost").onclick=e=>{lost=!lost;e.target.classList.toggle("on",lost);render()};
+document.getElementById("smiley").onclick=()=>{lost=false;document.getElementById("btnLost").classList.remove("on");render()};
+document.getElementById("btnZoom").onclick=e=>{zoomOn=!zoomOn;e.target.classList.toggle("on",zoomOn);render()};
+document.getElementById("btnPill").onclick=()=>{const p=document.getElementById("pill");p.style.display="block";setTimeout(()=>p.style.display="none",2400)};
+const toggleMenu=()=>document.getElementById("menu").classList.toggle("on");
+document.getElementById("btnMenu").onclick=toggleMenu;
+document.getElementById("menuBtn").onclick=toggleMenu;
+let flagMode=false;
+document.getElementById("gesture").onclick=e=>{flagMode=!flagMode;e.currentTarget.classList.toggle("flag",flagMode);e.currentTarget.textContent=flagMode?"⚑ Chạm: Cờ • Giữ: Mở":"☝ Chạm: Mở • Giữ: Cờ"};
+render();
+</script>
+</body>
+</html>

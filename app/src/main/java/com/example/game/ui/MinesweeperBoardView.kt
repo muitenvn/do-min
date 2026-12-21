@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +43,8 @@ import com.example.game.engine.MinesweeperEngine
 import com.example.game.model.GameMode
 import com.example.game.model.GameState
 import com.example.game.texture.BoardTextureSpec
+import com.example.ui.theme.ShellAccent
+import com.example.ui.theme.ShellWarning
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,6 +100,8 @@ fun MinesweeperBoardView(
   val latestOnTapCell by rememberUpdatedState(onTapCell)
   val latestOnLongPressCell by rememberUpdatedState(onLongPressCell)
   val latestOnPressingChanged by rememberUpdatedState(onPressingChanged)
+  val ringRevealColor = ShellAccent
+  val ringFlagColor = ShellWarning
 
   val fogMask = remember(state.cells, state.config, state.lastRevealedIndex, state.mode, state.phase) {
     if (state.mode == GameMode.FOG) {
@@ -131,7 +136,7 @@ fun MinesweeperBoardView(
 
     // Base cell size fits whole board inside container, with minimum readable floor for wide Expert boards
     val fitTile = min(containerW / cols, containerH / rows)
-    val minReadablePx = with(density) { 26.dp.toPx() }
+    val minReadablePx = with(density) { 20.dp.toPx() }
     val baseTilePx = max(fitTile, minReadablePx)
     val maxScale = max(3.2f, with(density) { 64.dp.toPx() } / baseTilePx)
 
@@ -319,7 +324,7 @@ fun MinesweeperBoardView(
         val cy = origin.y + (hr + 0.5f) * effTile
         val radius = effTile * 0.62f
         val ringStroke = (effTile * 0.12f).coerceIn(3.5f, 7.5f)
-        val ringColor = if (latestTapToFlag) Color(0xFF27D884) else Color(0xFFE3B341)
+        val ringColor = if (latestTapToFlag) ringRevealColor else ringFlagColor
         drawCircle(
           color = Color(0x55000000),
           radius = radius,
@@ -334,6 +339,32 @@ fun MinesweeperBoardView(
           topLeft = Offset(cx - radius, cy - radius),
           size = Size(radius * 2f, radius * 2f),
           style = Stroke(width = ringStroke, cap = StrokeCap.Round),
+        )
+      }
+
+      // Subtle edge fade cues when a large board overflows horizontally
+      val boardW = cols * effTile
+      val fadeW = with(density) { 14.dp.toPx() }.coerceAtMost(size.width * 0.12f)
+      if (origin.x < -1f) {
+        drawRect(
+          brush = Brush.horizontalGradient(
+            colors = listOf(texture.boardInsetBg, Color.Transparent),
+            startX = 0f,
+            endX = fadeW,
+          ),
+          topLeft = Offset.Zero,
+          size = Size(fadeW, size.height),
+        )
+      }
+      if (origin.x + boardW > size.width + 1f) {
+        drawRect(
+          brush = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, texture.boardInsetBg),
+            startX = size.width - fadeW,
+            endX = size.width,
+          ),
+          topLeft = Offset(size.width - fadeW, 0f),
+          size = Size(fadeW, size.height),
         )
       }
     }

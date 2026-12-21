@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -16,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.ui.MinesweeperScreen
 import com.example.game.ui.ProvideAppLanguage
 import com.example.game.viewmodel.MinesweeperViewModel
+import com.example.ui.theme.AppPalettes
 import com.example.ui.theme.MinesweeperTheme
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +32,19 @@ class MainActivity : ComponentActivity() {
     setContent {
       val uiState by viewModel.uiState.collectAsStateWithLifecycle()
       val lifecycleOwner = LocalLifecycleOwner.current
+      val isLightTheme = AppPalettes.forTexture(uiState.settings.textureId).isLight
+
+      LaunchedEffect(isLightTheme) {
+        val barStyle = if (isLightTheme) {
+          SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+          SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+          statusBarStyle = barStyle,
+          navigationBarStyle = barStyle,
+        )
+      }
 
       DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -44,7 +59,7 @@ class MainActivity : ComponentActivity() {
       }
 
       ProvideAppLanguage(languageCode = uiState.settings.languageCode) {
-        MinesweeperTheme {
+        MinesweeperTheme(textureId = uiState.settings.textureId) {
           MinesweeperScreen(
             uiState = uiState,
             viewModel = viewModel,

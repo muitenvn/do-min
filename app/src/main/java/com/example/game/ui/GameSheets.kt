@@ -88,6 +88,7 @@ import com.example.game.texture.BoardTextureId
 import com.example.game.texture.BoardTextures
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ShellAccent
+import com.example.ui.theme.ShellAccentDark
 import com.example.ui.theme.ShellBorder
 import com.example.ui.theme.ShellCyan
 import com.example.ui.theme.ShellDanger
@@ -148,7 +149,6 @@ fun AdaptiveGameDialog(
             )
           }
         }
-        HorizontalDivider(color = ShellBorder, thickness = 1.dp)
         Column(
           modifier = Modifier
             .fillMaxWidth()
@@ -222,7 +222,7 @@ fun ModesDialog(
                 modifier = Modifier.size(19.dp),
               )
               Text(
-                text = str(mode.titleRes()),
+                text = str(mode.titleRes()).substringBefore(" ("),
                 style = MaterialTheme.typography.labelLarge,
                 color = if (selected) ShellAccent else ShellTextPrimary,
                 maxLines = 2,
@@ -261,9 +261,9 @@ fun ModesDialog(
             val isSel = selectedDiff == diff
             val preset = BoardPresetProvider.configFor(selectedMode, diff)
             val meta = if (preset.timeLimitSeconds != null) {
-              "${preset.cols}×${preset.rows} • ${preset.timeLimitSeconds}s"
+              str(R.string.diff_board_meta_time, preset.cols, preset.rows, preset.mines, preset.timeLimitSeconds)
             } else {
-              "${preset.cols}×${preset.rows}"
+              str(R.string.diff_board_meta, preset.cols, preset.rows, preset.mines)
             }
             val shape = RoundedCornerShape(14.dp)
             Column(
@@ -292,8 +292,8 @@ fun ModesDialog(
                 text = meta,
                 style = MaterialTheme.typography.labelSmall,
                 color = ShellTextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
               )
             }
           }
@@ -428,7 +428,7 @@ fun ModesDialog(
       shape = CircleShape,
       colors = ButtonDefaults.buttonColors(
         containerColor = ShellAccent,
-        contentColor = Color(0xFF052113),
+        contentColor = ShellAccentDark,
       ),
     ) {
       Text(
@@ -569,7 +569,6 @@ fun StatsDialog(
             .padding(bottom = 10.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(ShellSelected)
-            .border(1.dp, ShellAccent, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
@@ -613,8 +612,7 @@ fun StatsDialog(
                 .padding(vertical = 3.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ShellSurface2)
-                .border(1.dp, ShellBorder, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Column(modifier = Modifier.weight(1.2f)) {
@@ -650,14 +648,17 @@ fun StatsDialog(
       }
 
       Spacer(Modifier.height(14.dp))
-      OutlinedButton(
+      Button(
         onClick = onRequestClear,
         modifier = Modifier
           .fillMaxWidth()
           .heightIn(min = 48.dp)
           .testTag("clear_stats_button"),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = ShellDanger),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = ShellDanger.copy(alpha = 0.14f),
+          contentColor = ShellDanger,
+        ),
       ) {
         Icon(
           imageVector = Icons.Outlined.DeleteOutline,
@@ -688,12 +689,28 @@ fun SettingsDialog(
     title = str(R.string.action_settings),
     onDismiss = onDismiss,
   ) {
-    Text(
-      text = str(R.string.setting_gesture_scheme),
-      style = MaterialTheme.typography.labelLarge,
-      color = ShellTextPrimary,
-      modifier = Modifier.padding(bottom = 8.dp),
-    )
+    SettingSectionLabel(str(R.string.setting_language), first = true)
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      ChoiceChipButton(
+        label = str(R.string.lang_vi),
+        selected = settings.languageCode == "vi",
+        testTag = "lang_vi_button",
+        onClick = { onSelectLanguage("vi") },
+        modifier = Modifier.weight(1f),
+      )
+      ChoiceChipButton(
+        label = str(R.string.lang_en),
+        selected = settings.languageCode == "en",
+        testTag = "lang_en_button",
+        onClick = { onSelectLanguage("en") },
+        modifier = Modifier.weight(1f),
+      )
+    }
+
+    SettingSectionLabel(str(R.string.setting_gesture_scheme))
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -714,25 +731,18 @@ fun SettingsDialog(
       )
     }
 
-    Spacer(Modifier.height(10.dp))
-    Text(
-      text = str(R.string.setting_hold_speed),
-      style = MaterialTheme.typography.labelLarge,
-      color = ShellTextPrimary,
-      modifier = Modifier.padding(bottom = 8.dp),
-    )
+    SettingSectionLabel(str(R.string.setting_hold_speed))
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      val presets = listOf(
+      listOf(
         220 to str(R.string.hold_fast),
         300 to str(R.string.hold_medium),
         420 to str(R.string.hold_standard),
-      )
-      presets.forEach { (ms, label) ->
+      ).forEach { (ms, label) ->
         ChoiceChipButton(
-          label = "$label (${ms}ms)",
+          label = "$label\n${ms}ms",
           selected = settings.holdDelayMs == ms,
           testTag = "hold_speed_$ms",
           onClick = { onSelectHoldDelay(ms) },
@@ -741,70 +751,62 @@ fun SettingsDialog(
       }
     }
 
-    Spacer(Modifier.height(10.dp))
-    SettingToggleRow(
-      title = str(R.string.setting_smart_auto_flag),
-      subtitle = str(R.string.setting_smart_auto_flag_desc),
-      checked = settings.smartAutoFlag,
-      testTag = "toggle_smart_auto_flag",
-      onToggle = onToggleSmartAutoFlag,
-    )
-    SettingToggleRow(
-      title = str(R.string.setting_question_mark),
-      subtitle = str(R.string.setting_question_mark_desc),
-      checked = settings.questionMarkEnabled,
-      testTag = "toggle_question_mark",
-      onToggle = onToggleQuestionMark,
-    )
-    SettingToggleRow(
-      title = str(R.string.setting_chord),
-      subtitle = str(R.string.setting_chord_desc),
-      checked = settings.chordEnabled,
-      testTag = "toggle_chord",
-      onToggle = onToggleChord,
-    )
-    SettingToggleRow(
-      title = str(R.string.setting_haptics),
-      subtitle = str(R.string.setting_haptics_desc),
-      checked = settings.hapticsEnabled,
-      testTag = "toggle_haptics",
-      onToggle = onToggleHaptics,
-    )
-    SettingToggleRow(
-      title = str(R.string.setting_sound),
-      subtitle = str(R.string.setting_sound_desc),
-      checked = settings.soundEnabled,
-      testTag = "toggle_sound",
-      onToggle = onToggleSound,
-    )
-
-    Spacer(Modifier.height(10.dp))
-    Text(
-      text = str(R.string.setting_language),
-      style = MaterialTheme.typography.labelLarge,
-      color = ShellTextPrimary,
-      modifier = Modifier.padding(bottom = 8.dp),
-    )
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Spacer(Modifier.height(16.dp))
+    // One grouped surface for all switches: no per-row frames.
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(ShellSurface2)
+        .padding(vertical = 4.dp),
     ) {
-      ChoiceChipButton(
-        label = str(R.string.lang_vi),
-        selected = settings.languageCode == "vi",
-        testTag = "lang_vi_button",
-        onClick = { onSelectLanguage("vi") },
-        modifier = Modifier.weight(1f),
+      SettingToggleRow(
+        title = str(R.string.setting_smart_auto_flag),
+        subtitle = str(R.string.setting_smart_auto_flag_desc),
+        checked = settings.smartAutoFlag,
+        testTag = "toggle_smart_auto_flag",
+        onToggle = onToggleSmartAutoFlag,
       )
-      ChoiceChipButton(
-        label = str(R.string.lang_en),
-        selected = settings.languageCode == "en",
-        testTag = "lang_en_button",
-        onClick = { onSelectLanguage("en") },
-        modifier = Modifier.weight(1f),
+      SettingToggleRow(
+        title = str(R.string.setting_question_mark),
+        subtitle = str(R.string.setting_question_mark_desc),
+        checked = settings.questionMarkEnabled,
+        testTag = "toggle_question_mark",
+        onToggle = onToggleQuestionMark,
+      )
+      SettingToggleRow(
+        title = str(R.string.setting_chord),
+        subtitle = str(R.string.setting_chord_desc),
+        checked = settings.chordEnabled,
+        testTag = "toggle_chord",
+        onToggle = onToggleChord,
+      )
+      SettingToggleRow(
+        title = str(R.string.setting_haptics),
+        subtitle = str(R.string.setting_haptics_desc),
+        checked = settings.hapticsEnabled,
+        testTag = "toggle_haptics",
+        onToggle = onToggleHaptics,
+      )
+      SettingToggleRow(
+        title = str(R.string.setting_sound),
+        subtitle = str(R.string.setting_sound_desc),
+        checked = settings.soundEnabled,
+        testTag = "toggle_sound",
+        onToggle = onToggleSound,
       )
     }
   }
+}
+
+@Composable
+private fun SettingSectionLabel(text: String, first: Boolean = false) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.labelMedium,
+    color = ShellTextSecondary,
+    modifier = Modifier.padding(top = if (first) 0.dp else 16.dp, bottom = 8.dp, start = 2.dp),
+  )
 }
 
 @Composable
@@ -820,7 +822,7 @@ private fun ChoiceChipButton(
       .heightIn(min = 48.dp)
       .clip(RoundedCornerShape(12.dp))
       .background(if (selected) ShellSelected else ShellSurface2)
-      .border(1.5.dp, if (selected) ShellAccent else ShellBorder, RoundedCornerShape(12.dp))
+      .then(if (selected) Modifier.border(1.5.dp, ShellAccent, RoundedCornerShape(12.dp)) else Modifier)
       .clickable(onClick = onClick)
       .testTag(testTag)
       .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -848,25 +850,22 @@ private fun SettingToggleRow(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(vertical = 4.dp)
-      .clip(RoundedCornerShape(14.dp))
-      .background(ShellSurface2)
-      .border(1.dp, ShellBorder, RoundedCornerShape(14.dp))
       .clickable(onClick = onToggle)
       .testTag(testTag)
-      .padding(horizontal = 14.dp, vertical = 10.dp),
+      .padding(horizontal = 14.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.bodyLarge,
         color = ShellTextPrimary,
       )
       Text(
         text = subtitle,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.labelSmall,
         color = ShellTextSecondary,
+        maxLines = 2,
       )
     }
     Spacer(Modifier.width(12.dp))
@@ -880,34 +879,6 @@ private fun SettingToggleRow(
         uncheckedTrackColor = ShellSurface,
         uncheckedBorderColor = ShellBorder,
       ),
-    )
-  }
-}
-
-@Composable
-private fun LanguageChip(
-  label: String,
-  selected: Boolean,
-  testTag: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Box(
-    modifier = modifier
-      .heightIn(min = 48.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .background(if (selected) ShellSelected else ShellSurface2)
-      .border(1.5.dp, if (selected) ShellAccent else ShellBorder, RoundedCornerShape(12.dp))
-      .clickable(onClick = onClick)
-      .testTag(testTag),
-    contentAlignment = Alignment.Center,
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelLarge,
-      color = if (selected) ShellAccent else ShellTextPrimary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
     )
   }
 }
@@ -935,15 +906,19 @@ fun ConfirmActionDialog(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      OutlinedButton(
+      Button(
         onClick = onDismiss,
         modifier = Modifier
           .weight(1f)
           .heightIn(min = 48.dp)
           .testTag("confirm_cancel_button"),
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = ShellSurface2,
+          contentColor = ShellTextPrimary,
+        ),
       ) {
-        Text(text = str(R.string.action_cancel), color = ShellTextPrimary)
+        Text(text = str(R.string.action_cancel))
       }
       Button(
         onClick = onConfirm,
@@ -951,7 +926,7 @@ fun ConfirmActionDialog(
           .weight(1f)
           .heightIn(min = 48.dp)
           .testTag("confirm_ok_button"),
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
           containerColor = if (destructive) ShellDanger else ShellAccent,
           contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1005,8 +980,7 @@ fun ResultSummaryDialog(
         modifier = Modifier
           .size(64.dp)
           .clip(CircleShape)
-          .background(accentColor.copy(alpha = 0.16f))
-          .border(1.5.dp, accentColor, CircleShape),
+          .background(accentColor.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -1023,8 +997,7 @@ fun ResultSummaryDialog(
           modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(ShellSelected)
-            .border(1.dp, ShellAccent, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1077,7 +1050,7 @@ fun ResultSummaryDialog(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag("result_next_wave_button"),
-          shape = RoundedCornerShape(14.dp),
+          shape = CircleShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = ShellAccent,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1092,7 +1065,7 @@ fun ResultSummaryDialog(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag("result_play_again_button"),
-          shape = RoundedCornerShape(14.dp),
+          shape = CircleShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = ShellAccent,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1106,25 +1079,33 @@ fun ResultSummaryDialog(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        OutlinedButton(
+        Button(
           onClick = onOpenModes,
           modifier = Modifier
             .weight(1f)
             .heightIn(min = 48.dp)
             .testTag("result_modes_button"),
-          shape = RoundedCornerShape(12.dp),
+          shape = CircleShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = ShellSurface2,
+            contentColor = ShellTextPrimary,
+          ),
         ) {
-          Text(text = str(R.string.action_modes), color = ShellTextPrimary)
+          Text(text = str(R.string.action_modes))
         }
-        OutlinedButton(
+        Button(
           onClick = onDismiss,
           modifier = Modifier
             .weight(1f)
             .heightIn(min = 48.dp)
             .testTag("result_inspect_button"),
-          shape = RoundedCornerShape(12.dp),
+          shape = CircleShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = ShellSurface2,
+            contentColor = ShellTextPrimary,
+          ),
         ) {
-          Text(text = str(R.string.action_close), color = ShellTextPrimary)
+          Text(text = str(R.string.action_close))
         }
       }
     }
