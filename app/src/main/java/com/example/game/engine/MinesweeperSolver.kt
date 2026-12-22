@@ -57,11 +57,12 @@ object MinesweeperSolver {
     mines: BooleanArray,
     adjacents: IntArray,
     startIndex: Int,
+    topology: GridTopology = Square8Topology,
   ): Boolean {
     val total = config.totalCells
     val revealed = BooleanArray(total)
     val knownMine = BooleanArray(total)
-    val neighborBuf = IntArray(8)
+    val neighborBuf = IntArray(topology.maxNeighbors)
     var revealedSafeCount = 0
     val targetSafe = config.totalSafeCells
 
@@ -75,7 +76,7 @@ object MinesweeperSolver {
       }
       while (top > 0) {
         val cur = stack[--top]
-        val nCount = fillNeighbors(config, cur, neighborBuf)
+        val nCount = topology.fillNeighbors(config, cur, neighborBuf)
         for (i in 0 until nCount) {
           val n = neighborBuf[i]
           if (!revealed[n] && !mines[n]) {
@@ -98,6 +99,7 @@ object MinesweeperSolver {
         isRevealed = { revealed[it] },
         isKnownMine = { knownMine[it] },
         adjacentOf = { adjacents[it] },
+        topology = topology,
       )
       if (deduction.safe.isEmpty() && deduction.mines.isEmpty()) {
         // End-game minecount check: if remaining unrevealed == remaining mines, solvable
@@ -123,13 +125,18 @@ object MinesweeperSolver {
   /**
    * Returns a single logically guaranteed hint from the current player-visible board state.
    */
-  fun findHint(cells: List<Cell>, config: BoardConfig): HintResult? {
+  fun findHint(
+    cells: List<Cell>,
+    config: BoardConfig,
+    topology: GridTopology = Square8Topology,
+  ): HintResult? {
     val total = config.totalCells
     val deduction = findNextDeduction(
       config = config,
       isRevealed = { cells[it].isRevealed },
       isKnownMine = { cells[it].isDefused || cells[it].mark == CellMark.FLAG },
       adjacentOf = { cells[it].adjacentMines },
+      topology = topology,
     )
     // Prefer revealing a safe tile, otherwise point out a guaranteed mine
     deduction.safe.firstOrNull { !cells[it].isRevealed && cells[it].mark != CellMark.FLAG }?.let {
@@ -169,11 +176,12 @@ object MinesweeperSolver {
     isRevealed: (Int) -> Boolean,
     isKnownMine: (Int) -> Boolean,
     adjacentOf: (Int) -> Int,
+    topology: GridTopology = Square8Topology,
   ): Deduction {
     val total = config.totalCells
     val safe = LinkedHashSet<Int>()
     val mines = LinkedHashSet<Int>()
-    val neighborBuf = IntArray(8)
+    val neighborBuf = IntArray(topology.maxNeighbors)
     val constraints = ArrayList<Constraint>()
 
     // 1. Single-cell rules + collect active constraints
@@ -182,9 +190,9 @@ object MinesweeperSolver {
       val adj = adjacentOf(idx)
       if (adj <= 0) continue
 
-      val nCount = fillNeighbors(config, idx, neighborBuf)
+      val nCount = topology.fillNeighbors(config, idx, neighborBuf)
       var mineKnown = 0
-      val unknownList = IntArray(8)
+      val unknownList = IntArray(topology.maxNeighbors)
       var uCount = 0
       for (k in 0 until nCount) {
         val n = neighborBuf[k]
@@ -232,20 +240,6 @@ object MinesweeperSolver {
     return Deduction(safe, mines)
   }
 
-  internal fun fillNeighbors(config: BoardConfig, index: Int, out: IntArray): Int {
-    val row = config.rowOf(index)
-    val col = config.colOf(index)
-    var count = 0
-    for (dr in -1..1) {
-      val nr = row + dr
-      if (nr !in 0 until config.rows) continue
-      for (dc in -1..1) {
-        if (dr == 0 && dc == 0) continue
-        val nc = col + dc
-        if (nc !in 0 until config.cols) continue
-        out[count++] = config.indexOf(nr, nc)
-      }
-    }
-    return count
-  }
+  internal fun fillNeighbors(config: BoardConfig, index: Int, out: IntArray): Int =
+    Square8Topology.fillNeighbors(config, index, out)
 }

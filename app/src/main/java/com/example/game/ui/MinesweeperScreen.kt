@@ -1,5 +1,7 @@
 package com.example.game.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -52,8 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -100,6 +105,7 @@ fun MinesweeperScreen(
   }
   val viewport = remember { BoardViewportController() }
   val haptics = LocalHapticFeedback.current
+  val context = LocalContext.current
   var isBoardPressed by remember { mutableStateOf(false) }
   var visibleBannerEvent by remember { mutableStateOf<StatusEvent?>(null) }
 
@@ -130,8 +136,8 @@ fun MinesweeperScreen(
   }
 
   val g = uiState.game
-  val timerValue = if (g.mode == GameMode.TIMED) g.remainingSeconds else g.elapsedSeconds
-  val isTimerWarning = g.mode == GameMode.TIMED && !g.isGameOver && g.remainingSeconds <= 10
+  val timerValue = if (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) g.remainingSeconds else g.elapsedSeconds
+  val isTimerWarning = (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) && !g.isGameOver && g.remainingSeconds <= 10
   val smileyMood = when {
     g.phase == GamePhase.WON -> SmileyMood.WIN
     g.phase == GamePhase.LOST_MINE || g.phase == GamePhase.LOST_TIME -> SmileyMood.DEAD
@@ -159,18 +165,33 @@ fun MinesweeperScreen(
           modifier = Modifier.fillMaxSize(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          BoardStage(
-            uiState = uiState,
-            texture = texture,
-            viewport = viewport,
-            bannerEvent = visibleBannerEvent,
-            showZoomControls = showZoomControls,
-            onPressingChanged = { isBoardPressed = it },
-            viewModel = viewModel,
+          Column(
             modifier = Modifier
               .weight(1f)
               .fillMaxHeight(),
-          )
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            if (g.mode == GameMode.BOT_DUEL && uiState.duelState != null) {
+              BotDuelHeaderBar(
+                duel = uiState.duelState,
+                config = g.config,
+                playerSafeRevealed = g.safeRevealedCount,
+                onFinishNow = viewModel::finishDuelNow,
+              )
+            }
+            BoardStage(
+              uiState = uiState,
+              texture = texture,
+              viewport = viewport,
+              bannerEvent = visibleBannerEvent,
+              showZoomControls = showZoomControls,
+              onPressingChanged = { isBoardPressed = it },
+              viewModel = viewModel,
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            )
+          }
           LandscapeSideRail(
             minesRemaining = g.minesRemaining,
             timerSeconds = timerValue,
@@ -210,13 +231,22 @@ fun MinesweeperScreen(
             onOpenSettings = { viewModel.openDialog(ActiveDialog.SETTINGS) },
           )
 
-          ContextualModeBadge(
-            mode = g.mode,
-            livesRemaining = g.livesRemaining,
-            maxLives = g.config.maxLives,
-            wave = g.config.wave,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-          )
+          if (g.mode == GameMode.BOT_DUEL && uiState.duelState != null) {
+            BotDuelHeaderBar(
+              duel = uiState.duelState,
+              config = g.config,
+              playerSafeRevealed = g.safeRevealedCount,
+              onFinishNow = viewModel::finishDuelNow,
+            )
+          } else {
+            ContextualModeBadge(
+              mode = g.mode,
+              livesRemaining = g.livesRemaining,
+              maxLives = g.config.maxLives,
+              wave = g.config.wave,
+              modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+          }
 
           BoardStage(
             uiState = uiState,
@@ -250,8 +280,9 @@ fun MinesweeperScreen(
       currentMode = g.mode,
       currentDifficulty = g.difficulty,
       currentCustom = uiState.settings.customConfig,
-      onStartMode = { mode, diff, custom ->
-        viewModel.startNewGame(mode, diff, custom, wave = 1)
+      currentBotDifficulty = uiState.settings.duelBotDifficulty,
+      onStartMode = { mode, diff, custom, botDiff ->
+        viewModel.startNewGame(mode, diff, custom, wave = 1, botDifficulty = botDiff)
       },
       onDismiss = viewModel::dismissDialog,
     )
@@ -263,11 +294,13 @@ fun MinesweeperScreen(
     ActiveDialog.STATS -> StatsDialog(
       stats = uiState.stats,
       bestWave = uiState.bestWave,
+      bestDuelScore = uiState.bestDuelScore,
       onRequestClear = viewModel::requestClearStats,
       onDismiss = viewModel::dismissDialog,
     )
     ActiveDialog.SETTINGS -> SettingsDialog(
       settings = uiState.settings,
+      updateNotice = uiState.updateNotice,
       onToggleGestureScheme = viewModel::toggleGestureScheme,
       onSelectHoldDelay = viewModel::setHoldDelayMs,
       onToggleSmartAutoFlag = viewModel::toggleSmartAutoFlag,
@@ -275,6 +308,10 @@ fun MinesweeperScreen(
       onToggleHaptics = viewModel::toggleHaptics,
       onToggleSound = viewModel::toggleSound,
       onToggleChord = viewModel::toggleChord,
+      onSelectExplosionFx = viewModel::setExplosionFxLevel,
+      onToggleScreenShake = viewModel::toggleScreenShake,
+      onToggleAutoCheckUpdates = viewModel::toggleAutoCheckUpdates,
+      onCheckUpdateNow = { viewModel.checkForUpdates(manual = true) },
       onSelectLanguage = viewModel::setLanguage,
       onDismiss = viewModel::dismissDialog,
     )
@@ -294,14 +331,42 @@ fun MinesweeperScreen(
       onConfirm = viewModel::confirmClearStats,
       onDismiss = viewModel::dismissDialog,
     )
-    ActiveDialog.RESULT_SUMMARY -> ResultSummaryDialog(
-      game = g,
-      bestWave = uiState.bestWave,
-      onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
-      onNextWave = viewModel::startNextWave,
-      onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
-      onDismiss = viewModel::dismissDialog,
-    )
+    ActiveDialog.RESULT_SUMMARY -> if (g.mode == GameMode.BOT_DUEL && uiState.duelState != null) {
+      BotDuelResultDialog(
+        duel = uiState.duelState,
+        playerSafeRevealed = g.safeRevealedCount,
+        totalSafe = g.config.totalSafeCells,
+        bestDuelScore = uiState.bestDuelScore,
+        isNewRecord = g.isNewRecord,
+        onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
+        onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
+        onDismiss = viewModel::dismissDialog,
+      )
+    } else {
+      ResultSummaryDialog(
+        game = g,
+        bestWave = uiState.bestWave,
+        onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
+        onNextWave = viewModel::startNextWave,
+        onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
+        onDismiss = viewModel::dismissDialog,
+      )
+    }
+    ActiveDialog.UPDATE_AVAILABLE -> {
+      val info = uiState.availableUpdate
+      if (info != null) {
+        UpdateAvailableDialog(
+          info = info,
+          onDownload = { url ->
+            runCatching {
+              context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+            viewModel.dismissDialog()
+          },
+          onDismiss = viewModel::dismissDialog,
+        )
+      }
+    }
   }
 }
 
@@ -708,26 +773,56 @@ private fun BoardStage(
         .height(with(density) { wrappedH.toDp() })
         .align(Alignment.Center)
     }
+    val shakeOffset by rememberExplosionShakeOffset(
+      event = uiState.explosionEvent,
+      fxLevel = uiState.settings.explosionFxLevel,
+      shakeEnabled = uiState.settings.screenShakeEnabled,
+    )
     // Single 16dp frame with one subtle border — no nested frames
     Box(
       modifier = frameModifier
+        .graphicsLayer {
+          translationX = shakeOffset.x
+          translationY = shakeOffset.y
+        }
         .clip(outerShape)
         .background(texture.frameBg)
         .border(1.dp, texture.frameHighlight.copy(alpha = 0.72f), outerShape)
         .padding(4.dp),
     ) {
-      MinesweeperBoardView(
-        state = g,
-        texture = texture,
-        viewport = viewport,
-        holdDelayMs = uiState.settings.holdDelayMs,
-        tapToFlag = uiState.settings.tapToFlag,
-        boardContentDescription = str(R.string.cd_board, g.config.cols, g.config.rows),
-        onTapCell = viewModel::onTapCell,
-        onLongPressCell = viewModel::onLongPressCell,
-        onPressingChanged = onPressingChanged,
-        modifier = Modifier.fillMaxSize(),
-      )
+      BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val innerW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val innerH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val fitTile = min(innerW / cols, innerH / rows)
+        val baseTilePx = max(fitTile, minTile)
+        val bw = cols * baseTilePx * viewport.scale
+        val bh = rows * baseTilePx * viewport.scale
+        val origin = Offset(
+          x = (innerW - bw) * 0.5f + viewport.offsetX,
+          y = (innerH - bh) * 0.5f + viewport.offsetY,
+        )
+
+        MinesweeperBoardView(
+          state = g,
+          texture = texture,
+          viewport = viewport,
+          holdDelayMs = uiState.settings.holdDelayMs,
+          tapToFlag = uiState.settings.tapToFlag,
+          boardContentDescription = str(R.string.cd_board, g.config.cols, g.config.rows),
+          onTapCell = viewModel::onTapCell,
+          onLongPressCell = viewModel::onLongPressCell,
+          onPressingChanged = onPressingChanged,
+          modifier = Modifier.fillMaxSize(),
+        )
+
+        ExplosionOverlay(
+          event = uiState.explosionEvent,
+          fxLevel = uiState.settings.explosionFxLevel,
+          boardOrigin = origin,
+          tileSizePx = baseTilePx * viewport.scale,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
     }
 
     // Transient floating pill overlay at top-center of board

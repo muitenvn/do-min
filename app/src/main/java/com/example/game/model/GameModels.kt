@@ -7,6 +7,7 @@ enum class GameMode {
   FOG,
   LIVES,
   ENDLESS,
+  BOT_DUEL,
 }
 
 enum class Difficulty {
@@ -34,6 +35,17 @@ enum class CellMark {
 enum class ToolMode {
   REVEAL,
   FLAG,
+}
+
+enum class ExplosionFxLevel(val storageKey: String) {
+  OFF("off"),
+  LIGHT("light"),
+  FULL("full");
+
+  companion object {
+    fun fromKey(key: String?): ExplosionFxLevel =
+      entries.firstOrNull { it.storageKey == key } ?: FULL
+  }
 }
 
 enum class HintKind {
@@ -169,6 +181,12 @@ object BoardPresetProvider {
         Difficulty.MEDIUM -> BoardConfig(rows = 14, cols = 14, mines = 36, maxLives = 3)
         Difficulty.HARD -> BoardConfig(rows = 16, cols = 22, mines = 68, maxLives = 3)
         Difficulty.CUSTOM -> BoardConfig(rows = 12, cols = 12, mines = 24, maxLives = 3)
+      }
+      GameMode.BOT_DUEL -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 9, cols = 9, mines = 10, timeLimitSeconds = 90)
+        Difficulty.MEDIUM -> BoardConfig(rows = 12, cols = 12, mines = 22, timeLimitSeconds = 120)
+        Difficulty.HARD -> BoardConfig(rows = 14, cols = 14, mines = 34, timeLimitSeconds = 150)
+        Difficulty.CUSTOM -> BoardConfig(rows = 12, cols = 12, mines = 22, timeLimitSeconds = 120)
       }
       GameMode.ENDLESS -> error("Handled above")
     }

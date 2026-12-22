@@ -110,13 +110,17 @@ object MinesweeperEngine {
     return mines
   }
 
-  internal fun computeAdjacents(config: BoardConfig, mines: BooleanArray): IntArray {
+  internal fun computeAdjacents(
+    config: BoardConfig,
+    mines: BooleanArray,
+    topology: GridTopology = Square8Topology,
+  ): IntArray {
     val total = config.totalCells
     val adj = IntArray(total)
-    val buf = IntArray(8)
+    val buf = IntArray(topology.maxNeighbors)
     for (i in 0 until total) {
       if (mines[i]) continue
-      val nCount = MinesweeperSolver.fillNeighbors(config, i, buf)
+      val nCount = topology.fillNeighbors(config, i, buf)
       var count = 0
       for (k in 0 until nCount) {
         if (mines[buf[k]]) count++
@@ -135,7 +139,8 @@ object MinesweeperEngine {
     startIndex: Int,
     mode: GameMode,
     livesRemaining: Int,
-  ): MoveOutcome = revealTargets(cells, config, listOf(startIndex), mode, livesRemaining)
+    topology: GridTopology = Square8Topology,
+  ): MoveOutcome = revealTargets(cells, config, listOf(startIndex), mode, livesRemaining, topology)
 
   fun chord(
     cells: List<Cell>,
@@ -143,14 +148,15 @@ object MinesweeperEngine {
     centerIndex: Int,
     mode: GameMode,
     livesRemaining: Int,
+    topology: GridTopology = Square8Topology,
   ): MoveOutcome? {
     val center = cells.getOrNull(centerIndex) ?: return null
     if (!center.isRevealed || center.adjacentMines <= 0) return null
 
-    val buf = IntArray(8)
-    val nCount = MinesweeperSolver.fillNeighbors(config, centerIndex, buf)
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, centerIndex, buf)
     var flagOrDefusedCount = 0
-    val targets = ArrayList<Int>(8)
+    val targets = ArrayList<Int>(topology.maxNeighbors)
     for (k in 0 until nCount) {
       val n = buf[k]
       val c = cells[n]
@@ -161,7 +167,7 @@ object MinesweeperEngine {
       }
     }
     if (flagOrDefusedCount != center.adjacentMines || targets.isEmpty()) return null
-    return revealTargets(cells, config, targets, mode, livesRemaining)
+    return revealTargets(cells, config, targets, mode, livesRemaining, topology)
   }
 
   /**
@@ -173,14 +179,15 @@ object MinesweeperEngine {
     cells: List<Cell>,
     config: BoardConfig,
     centerIndex: Int,
+    topology: GridTopology = Square8Topology,
   ): Triple<List<Cell>, Int, Int>? {
     val center = cells.getOrNull(centerIndex) ?: return null
     if (!center.isRevealed || center.adjacentMines <= 0) return null
 
-    val buf = IntArray(8)
-    val nCount = MinesweeperSolver.fillNeighbors(config, centerIndex, buf)
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, centerIndex, buf)
     var flagOrDefusedCount = 0
-    val unflaggedHidden = ArrayList<Int>(8)
+    val unflaggedHidden = ArrayList<Int>(topology.maxNeighbors)
     for (k in 0 until nCount) {
       val n = buf[k]
       val c = cells[n]
@@ -210,9 +217,10 @@ object MinesweeperEngine {
     targets: List<Int>,
     mode: GameMode,
     livesRemaining: Int,
+    topology: GridTopology = Square8Topology,
   ): MoveOutcome {
     val mutable = cells.toMutableList()
-    val buf = IntArray(8)
+    val buf = IntArray(topology.maxNeighbors)
     var lives = livesRemaining
     var hitMine = false
     var defusedMine = false
@@ -251,7 +259,7 @@ object MinesweeperEngine {
 
         while (top > 0) {
           val curIdx = stack[--top]
-          val nCount = MinesweeperSolver.fillNeighbors(config, curIdx, buf)
+          val nCount = topology.fillNeighbors(config, curIdx, buf)
           for (k in 0 until nCount) {
             val n = buf[k]
             val nc = mutable[n]
@@ -331,9 +339,14 @@ object MinesweeperEngine {
     return mutable to flagged
   }
 
-  fun countAdjacentFlags(cells: List<Cell>, config: BoardConfig, index: Int): Int {
-    val buf = IntArray(8)
-    val nCount = MinesweeperSolver.fillNeighbors(config, index, buf)
+  fun countAdjacentFlags(
+    cells: List<Cell>,
+    config: BoardConfig,
+    index: Int,
+    topology: GridTopology = Square8Topology,
+  ): Int {
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, index, buf)
     var count = 0
     for (k in 0 until nCount) {
       val c = cells[buf[k]]
@@ -342,9 +355,13 @@ object MinesweeperEngine {
     return count
   }
 
-  fun neighborIndices(config: BoardConfig, index: Int): Set<Int> {
-    val buf = IntArray(8)
-    val nCount = MinesweeperSolver.fillNeighbors(config, index, buf)
+  fun neighborIndices(
+    config: BoardConfig,
+    index: Int,
+    topology: GridTopology = Square8Topology,
+  ): Set<Int> {
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, index, buf)
     val set = HashSet<Int>(nCount)
     for (k in 0 until nCount) set.add(buf[k])
     return set

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.example.R
+import com.example.game.engine.BotDifficulty
 import com.example.game.model.Difficulty
 import com.example.game.model.GameMode
 import java.util.Locale
@@ -54,6 +55,7 @@ fun GameMode.titleRes(): Int = when (this) {
   GameMode.FOG -> R.string.mode_fog_title
   GameMode.LIVES -> R.string.mode_lives_title
   GameMode.ENDLESS -> R.string.mode_endless_title
+  GameMode.BOT_DUEL -> R.string.mode_bot_duel_title
 }
 
 fun GameMode.descRes(): Int = when (this) {
@@ -63,6 +65,7 @@ fun GameMode.descRes(): Int = when (this) {
   GameMode.FOG -> R.string.mode_fog_desc
   GameMode.LIVES -> R.string.mode_lives_desc
   GameMode.ENDLESS -> R.string.mode_endless_desc
+  GameMode.BOT_DUEL -> R.string.mode_bot_duel_desc
 }
 
 fun Difficulty.titleRes(): Int = when (this) {
@@ -70,4 +73,10 @@ fun Difficulty.titleRes(): Int = when (this) {
   Difficulty.MEDIUM -> R.string.diff_medium
   Difficulty.HARD -> R.string.diff_hard
   Difficulty.CUSTOM -> R.string.diff_custom
+}
+
+fun BotDifficulty.titleRes(): Int = when (this) {
+  BotDifficulty.EASY -> R.string.diff_easy
+  BotDifficulty.MEDIUM -> R.string.diff_medium
+  BotDifficulty.HARD -> R.string.diff_hard
 }

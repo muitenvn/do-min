@@ -3,21 +3,36 @@ package com.example.game.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.game.data.AppSettings
+import com.example.game.data.AppUpdateChecker
+import com.example.game.data.AppUpdateInfo
 import com.example.game.data.GamePreferencesRepository
 import com.example.game.data.ModeStats
 import com.example.game.data.SoundFeedback
+import com.example.game.data.UpdateCheckResult
+import com.example.game.engine.BotAction
+import com.example.game.engine.BotAi
+import com.example.game.engine.BotDifficulty
 import com.example.game.engine.MinesweeperEngine
 import com.example.game.engine.MinesweeperSolver
 import com.example.game.model.BoardPresetProvider
+import com.example.game.model.BotDuelState
 import com.example.game.model.CustomBoardConfig
 import com.example.game.model.Difficulty
+import com.example.game.model.DuelScoring
+import com.example.game.model.DuelSideStatus
+import com.example.game.model.ExplosionFxLevel
 import com.example.game.model.GameMode
 import com.example.game.model.GamePhase
 import com.example.game.model.GameState
 import com.example.game.model.StatusEvent
 import com.example.game.model.ToolMode
 import com.example.game.texture.BoardTextureId
+import com.example.game.ui.ExplosionBurst
+import com.example.game.ui.ExplosionEvent
+import com.example.game.ui.ExplosionKind
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,6 +53,14 @@ enum class ActiveDialog {
   CONFIRM_RESTART,
   CONFIRM_RESET_STATS,
   RESULT_SUMMARY,
+  UPDATE_AVAILABLE,
+}
+
+sealed class UpdateNotice {
+  data object None : UpdateNotice()
+  data object Checking : UpdateNotice()
+  data class UpToDate(val version: String) : UpdateNotice()
+  data object Failed : UpdateNotice()
 }
 
 enum class HapticPulse {
@@ -54,11 +77,16 @@ data class GameUiState(
   val toolMode: ToolMode = ToolMode.REVEAL,
   val stats: Map<String, ModeStats> = emptyMap(),
   val bestWave: Int = 0,
+  val bestDuelScore: Int = 0,
+  val duelState: BotDuelState? = null,
+  val availableUpdate: AppUpdateInfo? = null,
+  val updateNotice: UpdateNotice = UpdateNotice.None,
   val activeDialog: ActiveDialog = ActiveDialog.NONE,
   val hapticEventId: Long = 0L,
   val lastHapticPulse: HapticPulse = HapticPulse.TAP,
   val isTimerPaused: Boolean = false,
   val toastEventId: Long = 0L,
+  val explosionEvent: ExplosionEvent? = null,
 )
 
 class MinesweeperViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,8 +97,15 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
   val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
   private var timerJob: Job? = null
+  private var duelJob: Job? = null
   private var boardGenJob: Job? = null
   private var initializedFromDisk = false
+  private var explosionSeq = 0L
+  private var playerLastOpenMs = 0L
+  private var botLastOpenMs = 0L
+  private var botNextMoveMs = 0L
+  private var duelClockMs = 0L
+  private var duelBotRng: Random = Random.Default
 
   init {
     viewModelScope.launch {
@@ -82,13 +117,23 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
             settings = initial.settings,
             stats = initial.stats,
             bestWave = initial.bestWave,
+            bestDuelScore = initial.bestDuelScore,
             game = freshGameState(
               mode = initial.settings.lastMode,
               difficulty = initial.settings.lastDifficulty,
               custom = initial.settings.customConfig,
               wave = 1,
             ),
+            duelState = freshDuelStateIfNeeded(
+              mode = initial.settings.lastMode,
+              difficulty = initial.settings.lastDifficulty,
+              custom = initial.settings.customConfig,
+              botDifficulty = initial.settings.duelBotDifficulty,
+            ),
           )
+        }
+        if (initial.settings.autoCheckUpdates) {
+          checkForUpdates(manual = false)
         }
       }
       repo.dataFlow.collect { persisted ->
@@ -97,6 +142,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
             settings = persisted.settings,
             stats = persisted.stats,
             bestWave = persisted.bestWave,
+            bestDuelScore = persisted.bestDuelScore,
           )
         }
       }
@@ -128,6 +174,20 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       lastRevealedIndex = -1,
       isNewRecord = false,
       lastToastEvent = null,
+    )
+  }
+
+  private fun freshDuelStateIfNeeded(
+    mode: GameMode,
+    difficulty: Difficulty,
+    custom: CustomBoardConfig,
+    botDifficulty: BotDifficulty,
+  ): BotDuelState? {
+    if (mode != GameMode.BOT_DUEL) return null
+    val config = BoardPresetProvider.configFor(mode, difficulty, custom, 1)
+    return BotDuelState(
+      botDifficulty = botDifficulty,
+      botCells = MinesweeperEngine.createEmptyBoard(config),
     )
   }
 
@@ -195,6 +255,111 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch { repo.updateSettings { it.copy(languageCode = languageCode) } }
   }
 
+  fun setExplosionFxLevel(level: ExplosionFxLevel) {
+    _uiState.update { state ->
+      state.copy(
+        settings = state.settings.copy(explosionFxLevel = level),
+        explosionEvent = if (level == ExplosionFxLevel.OFF) null else state.explosionEvent,
+      )
+    }
+    viewModelScope.launch { repo.updateSettings { it.copy(explosionFxLevel = level) } }
+  }
+
+  fun toggleScreenShake() {
+    _uiState.update { state ->
+      state.copy(settings = state.settings.copy(screenShakeEnabled = !state.settings.screenShakeEnabled))
+    }
+    viewModelScope.launch { repo.updateSettings { it.copy(screenShakeEnabled = !it.screenShakeEnabled) } }
+  }
+
+  fun setDuelBotDifficulty(difficulty: BotDifficulty) {
+    _uiState.update { state ->
+      state.copy(settings = state.settings.copy(duelBotDifficulty = difficulty))
+    }
+    viewModelScope.launch { repo.updateSettings { it.copy(duelBotDifficulty = difficulty) } }
+  }
+
+  fun toggleAutoCheckUpdates() {
+    _uiState.update { state ->
+      state.copy(settings = state.settings.copy(autoCheckUpdates = !state.settings.autoCheckUpdates))
+    }
+    viewModelScope.launch { repo.updateSettings { it.copy(autoCheckUpdates = !it.autoCheckUpdates) } }
+  }
+
+  fun checkForUpdates(manual: Boolean) {
+    if (manual) {
+      _uiState.update { it.copy(updateNotice = UpdateNotice.Checking) }
+    }
+    viewModelScope.launch {
+      when (val result = AppUpdateChecker.checkLatest(BuildConfig.VERSION_NAME)) {
+        is UpdateCheckResult.UpdateAvailable -> {
+          _uiState.update { state ->
+            state.copy(
+              availableUpdate = result.info,
+              updateNotice = UpdateNotice.None,
+              activeDialog = if (manual || state.activeDialog == ActiveDialog.NONE) {
+                ActiveDialog.UPDATE_AVAILABLE
+              } else state.activeDialog,
+            )
+          }
+        }
+        is UpdateCheckResult.UpToDate -> {
+          if (manual) {
+            _uiState.update { it.copy(updateNotice = UpdateNotice.UpToDate(result.currentVersion)) }
+          }
+        }
+        UpdateCheckResult.Failed -> {
+          if (manual) {
+            _uiState.update { it.copy(updateNotice = UpdateNotice.Failed) }
+          }
+        }
+      }
+    }
+  }
+
+  private fun buildMineExplosionEvent(
+    config: com.example.game.model.BoardConfig,
+    cells: List<com.example.game.model.Cell>,
+    primaryIndex: Int,
+    kind: ExplosionKind,
+    includeChain: Boolean,
+    shakeStrength: Float,
+  ): ExplosionEvent {
+    val bursts = ArrayList<ExplosionBurst>()
+    if (primaryIndex in cells.indices) {
+      bursts.add(
+        ExplosionBurst(
+          row = config.rowOf(primaryIndex),
+          col = config.colOf(primaryIndex),
+          kind = kind,
+          delayMs = 0L,
+          intensity = 1.15f,
+        ),
+      )
+    }
+    if (includeChain) {
+      val secondary = ArrayList<Int>()
+      for (i in cells.indices) {
+        if (i != primaryIndex && cells[i].isMine && cells[i].isRevealed && !cells[i].isDefused) {
+          secondary.add(i)
+        }
+      }
+      val capped = secondary.take(10)
+      capped.forEachIndexed { idx, cellIdx ->
+        bursts.add(
+          ExplosionBurst(
+            row = config.rowOf(cellIdx),
+            col = config.colOf(cellIdx),
+            kind = ExplosionKind.CHAIN,
+            delayMs = 70L + idx * 55L,
+            intensity = 0.85f,
+          ),
+        )
+      }
+    }
+    return ExplosionEvent(id = ++explosionSeq, bursts = bursts, shakeStrength = shakeStrength)
+  }
+
   fun requestRestart(requireConfirmIfActive: Boolean) {
     val g = _uiState.value.game
     if (requireConfirmIfActive && g.phase == GamePhase.PLAYING && g.safeRevealedCount > 0) {
@@ -234,23 +399,31 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     difficulty: Difficulty,
     custom: CustomBoardConfig = _uiState.value.settings.customConfig,
     wave: Int = 1,
+    botDifficulty: BotDifficulty = _uiState.value.settings.duelBotDifficulty,
   ) {
     timerJob?.cancel()
+    duelJob?.cancel()
     boardGenJob?.cancel()
     val safeCustom = custom.sanitized()
     _uiState.update { state ->
       state.copy(
         game = freshGameState(mode, difficulty, safeCustom, wave),
+        duelState = freshDuelStateIfNeeded(mode, difficulty, safeCustom, botDifficulty),
         settings = state.settings.copy(
           lastMode = mode,
           lastDifficulty = difficulty,
           customConfig = safeCustom,
+          duelBotDifficulty = botDifficulty,
         ),
         toolMode = if (state.settings.tapToFlag) ToolMode.FLAG else ToolMode.REVEAL,
         activeDialog = ActiveDialog.NONE,
+        explosionEvent = null,
       )
     }
-    viewModelScope.launch { repo.setModeSelection(mode, difficulty, safeCustom) }
+    viewModelScope.launch {
+      repo.setModeSelection(mode, difficulty, safeCustom)
+      repo.updateSettings { it.copy(duelBotDifficulty = botDifficulty) }
+    }
   }
 
   fun requestClearStats() {
@@ -272,6 +445,8 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val snapshot = _uiState.value
     val g = snapshot.game
     if (g.isGameOver || g.phase == GamePhase.GENERATING) return
+    val duel = snapshot.duelState
+    if (g.mode == GameMode.BOT_DUEL && duel != null && duel.playerStatus != DuelSideStatus.ALIVE) return
     val cell = g.cells.getOrNull(index) ?: return
 
     // Tapping a revealed number attempts chord first, then smart auto-flag if enabled
@@ -299,6 +474,8 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val snapshot = _uiState.value
     val g = snapshot.game
     if (g.isGameOver || g.phase == GamePhase.GENERATING) return
+    val duel = snapshot.duelState
+    if (g.mode == GameMode.BOT_DUEL && duel != null && duel.playerStatus != DuelSideStatus.ALIVE) return
     val cell = g.cells.getOrNull(index) ?: return
     if (cell.isRevealed) {
       if (cell.adjacentMines > 0 && snapshot.settings.chordEnabled) {
@@ -404,10 +581,13 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
 
     boardGenJob?.cancel()
     boardGenJob = viewModelScope.launch {
+      val duelSeed = System.nanoTime()
       val generated = if (needsLogic) {
         withContext(Dispatchers.Default) {
           MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = true)
         }
+      } else if (g.mode == GameMode.BOT_DUEL) {
+        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false, random = Random(duelSeed))
       } else {
         MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false)
       }
@@ -426,21 +606,83 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         mode = g.mode,
         livesRemaining = g.livesRemaining,
       )
-      _uiState.update { state ->
-        state.copy(
-          game = state.game.copy(
-            firstClickDone = true,
-            noGuessVerified = generated.verifiedNoGuess,
-            phase = GamePhase.PLAYING,
-          ),
+      if (g.mode == GameMode.BOT_DUEL) {
+        val botOutcome = MinesweeperEngine.reveal(
+          cells = generated.cells,
+          config = g.config,
+          startIndex = startIndex,
+          mode = GameMode.CLASSIC,
+          livesRemaining = 1,
         )
+        val botInitStatus = if (botOutcome.won) DuelSideStatus.CLEARED else DuelSideStatus.ALIVE
+        val playerInitStatus = if (outcome.won) DuelSideStatus.CLEARED else DuelSideStatus.ALIVE
+        duelClockMs = 0L
+        playerLastOpenMs = 0L
+        botLastOpenMs = 0L
+        duelBotRng = Random(duelSeed xor 0x5A5A5A5AL)
+        val botDiff = _uiState.value.duelState?.botDifficulty ?: _uiState.value.settings.duelBotDifficulty
+        botNextMoveMs = BotAi.moveIntervalMs(botDiff, duelBotRng)
+
+        _uiState.update { state ->
+          state.copy(
+            game = state.game.copy(
+              firstClickDone = true,
+              noGuessVerified = false,
+              phase = GamePhase.PLAYING,
+            ),
+            duelState = BotDuelState(
+              seed = duelSeed,
+              botDifficulty = botDiff,
+              playerCombo = 1,
+              botCombo = 1,
+              playerStatus = playerInitStatus,
+              botStatus = botInitStatus,
+              botCells = botOutcome.cells,
+              botSafeRevealedCount = botOutcome.safeRevealedCount,
+              botFlaggedCount = botOutcome.flaggedCount,
+              playerRatePerSec = DuelScoring.computeRatePerSec(
+                safeRevealed = outcome.safeRevealedCount,
+                totalSafe = g.config.totalSafeCells,
+                combo = 1,
+                status = playerInitStatus,
+                matchStarted = true,
+              ),
+              botRatePerSec = DuelScoring.computeRatePerSec(
+                safeRevealed = botOutcome.safeRevealedCount,
+                totalSafe = g.config.totalSafeCells,
+                combo = 1,
+                status = botInitStatus,
+                matchStarted = true,
+              ),
+              matchStarted = true,
+            ),
+          )
+        }
+        startTimerIfNeeded()
+        applyMoveOutcome(outcome)
+        startDuelLoop()
+      } else {
+        _uiState.update { state ->
+          state.copy(
+            game = state.game.copy(
+              firstClickDone = true,
+              noGuessVerified = generated.verifiedNoGuess,
+              phase = GamePhase.PLAYING,
+            ),
+          )
+        }
+        startTimerIfNeeded()
+        applyMoveOutcome(outcome)
       }
-      startTimerIfNeeded()
-      applyMoveOutcome(outcome)
     }
   }
 
   private fun applyMoveOutcome(outcome: com.example.game.engine.MoveOutcome) {
+    val curMode = _uiState.value.game.mode
+    if (curMode == GameMode.BOT_DUEL) {
+      applyDuelPlayerOutcome(outcome)
+      return
+    }
     val soundOn = _uiState.value.settings.soundEnabled
     val nextPhase = when {
       outcome.won -> GamePhase.WON
@@ -466,6 +708,27 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     _uiState.update { state ->
       val g = state.game
       val toast = if (outcome.defusedMine) StatusEvent.ShieldHit else null
+      val fxEnabled = state.settings.explosionFxLevel != ExplosionFxLevel.OFF
+      val nextExplosion = when {
+        !fxEnabled -> null
+        outcome.hitMine -> buildMineExplosionEvent(
+          config = g.config,
+          cells = outcome.cells,
+          primaryIndex = outcome.lastRevealedIndex,
+          kind = ExplosionKind.STANDARD,
+          includeChain = state.settings.explosionFxLevel == ExplosionFxLevel.FULL,
+          shakeStrength = 1.15f,
+        )
+        outcome.defusedMine -> buildMineExplosionEvent(
+          config = g.config,
+          cells = outcome.cells,
+          primaryIndex = outcome.lastRevealedIndex,
+          kind = ExplosionKind.SHIELD_HIT,
+          includeChain = false,
+          shakeStrength = 0.55f,
+        )
+        else -> state.explosionEvent
+      }
       state.copy(
         game = g.copy(
           cells = outcome.cells,
@@ -482,12 +745,242 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         toastEventId = if (toast != null) state.toastEventId + 1 else state.toastEventId,
         hapticEventId = state.hapticEventId + 1,
         lastHapticPulse = pulse,
+        explosionEvent = nextExplosion,
       )
     }
 
     if (nextPhase == GamePhase.WON || nextPhase == GamePhase.LOST_MINE) {
       timerJob?.cancel()
       onGameEnded(won = nextPhase == GamePhase.WON)
+    }
+  }
+
+  private fun applyDuelPlayerOutcome(outcome: com.example.game.engine.MoveOutcome) {
+    val soundOn = _uiState.value.settings.soundEnabled
+    if (soundOn) {
+      when {
+        outcome.won -> sound.playWin()
+        outcome.hitMine -> sound.playBoom()
+        else -> sound.playReveal()
+      }
+    }
+    var bothDead = false
+    _uiState.update { state ->
+      val g = state.game
+      val duel = state.duelState ?: return@update state
+      val gained = outcome.safeRevealedCount > g.safeRevealedCount
+      if (gained) playerLastOpenMs = duelClockMs
+      val nextStatus = when {
+        outcome.hitMine -> DuelSideStatus.DEAD_MINE
+        outcome.won -> DuelSideStatus.CLEARED
+        else -> duel.playerStatus
+      }
+      val nextCombo = when {
+        outcome.hitMine -> 0
+        gained -> (duel.playerCombo + 1).coerceAtMost(12)
+        else -> duel.playerCombo
+      }
+      val nextRate = DuelScoring.computeRatePerSec(
+        safeRevealed = outcome.safeRevealedCount,
+        totalSafe = g.config.totalSafeCells,
+        combo = nextCombo,
+        status = nextStatus,
+        matchStarted = duel.matchStarted,
+      )
+      val nextDuel = duel.copy(
+        playerCombo = nextCombo,
+        playerStatus = nextStatus,
+        playerRatePerSec = nextRate,
+      )
+      bothDead = nextDuel.playerStatus == DuelSideStatus.DEAD_MINE && nextDuel.botStatus == DuelSideStatus.DEAD_MINE
+      val fxEnabled = state.settings.explosionFxLevel != ExplosionFxLevel.OFF
+      val nextExplosion = if (outcome.hitMine && fxEnabled) {
+        buildMineExplosionEvent(
+          config = g.config,
+          cells = outcome.cells,
+          primaryIndex = outcome.lastRevealedIndex,
+          kind = ExplosionKind.STANDARD,
+          includeChain = state.settings.explosionFxLevel == ExplosionFxLevel.FULL,
+          shakeStrength = 1.15f,
+        )
+      } else state.explosionEvent
+
+      state.copy(
+        game = g.copy(
+          cells = outcome.cells,
+          safeRevealedCount = outcome.safeRevealedCount,
+          flaggedCount = outcome.flaggedCount,
+          defusedCount = outcome.defusedCount,
+          lastRevealedIndex = if (outcome.lastRevealedIndex >= 0) outcome.lastRevealedIndex else g.lastRevealedIndex,
+          hint = null,
+        ),
+        hapticEventId = state.hapticEventId + 1,
+        lastHapticPulse = when {
+          outcome.won -> HapticPulse.WIN
+          outcome.hitMine -> HapticPulse.BOOM
+          else -> HapticPulse.TAP
+        },
+        duelState = nextDuel,
+        explosionEvent = nextExplosion,
+      )
+    }
+    if (bothDead) {
+      finishDuelMatch()
+    }
+  }
+
+  fun finishDuelNow() {
+    if (_uiState.value.game.mode == GameMode.BOT_DUEL) {
+      finishDuelMatch()
+    }
+  }
+
+  private fun startDuelLoop() {
+    duelJob?.cancel()
+    duelJob = viewModelScope.launch {
+      val tickMs = 100L
+      while (true) {
+        delay(tickMs)
+        val snapshot = _uiState.value
+        val g = snapshot.game
+        val duel = snapshot.duelState ?: break
+        if (g.mode != GameMode.BOT_DUEL || g.phase != GamePhase.PLAYING || duel.matchEnded) break
+        if (snapshot.isTimerPaused || snapshot.activeDialog != ActiveDialog.NONE) continue
+
+        duelClockMs += tickMs
+        var nextPlayerCombo = duel.playerCombo
+        if (duel.playerStatus == DuelSideStatus.ALIVE && nextPlayerCombo > 0 && duelClockMs - playerLastOpenMs >= 2800L) {
+          nextPlayerCombo--
+          playerLastOpenMs = duelClockMs - 1400L
+        }
+
+        var nextBotCombo = duel.botCombo
+        var nextBotCells = duel.botCells
+        var nextBotSafe = duel.botSafeRevealedCount
+        var nextBotFlags = duel.botFlaggedCount
+        var nextBotStatus = duel.botStatus
+        var nextBotExploded = duel.botExplodedIndex
+
+        if (duel.botStatus == DuelSideStatus.ALIVE && nextBotCombo > 0 && duelClockMs - botLastOpenMs >= 2800L) {
+          nextBotCombo--
+          botLastOpenMs = duelClockMs - 1400L
+        }
+
+        if (nextBotStatus == DuelSideStatus.ALIVE && duelClockMs >= botNextMoveMs) {
+          botNextMoveMs = duelClockMs + BotAi.moveIntervalMs(duel.botDifficulty, duelBotRng)
+          when (val action = BotAi.nextAction(nextBotCells, g.config, duel.botDifficulty, duelBotRng)) {
+            is BotAction.Flag -> {
+              MinesweeperEngine.toggleMark(nextBotCells, action.index, questionMarkEnabled = false)?.let { (updated, flags) ->
+                nextBotCells = updated
+                nextBotFlags = flags
+              }
+            }
+            is BotAction.Reveal -> {
+              val outcome = MinesweeperEngine.reveal(nextBotCells, g.config, action.index, GameMode.CLASSIC, 1)
+              if (outcome.revealedAny) {
+                nextBotCells = outcome.cells
+                val gained = outcome.safeRevealedCount > nextBotSafe
+                nextBotSafe = outcome.safeRevealedCount
+                nextBotFlags = outcome.flaggedCount
+                if (outcome.hitMine) {
+                  nextBotStatus = DuelSideStatus.DEAD_MINE
+                  nextBotCombo = 0
+                  nextBotExploded = outcome.lastRevealedIndex
+                } else if (outcome.won) {
+                  nextBotStatus = DuelSideStatus.CLEARED
+                  nextBotCombo = (nextBotCombo + 1).coerceAtMost(12)
+                  botLastOpenMs = duelClockMs
+                } else if (gained) {
+                  nextBotCombo = (nextBotCombo + 1).coerceAtMost(12)
+                  botLastOpenMs = duelClockMs
+                }
+              }
+            }
+            null -> Unit
+          }
+        }
+
+        val pRate = DuelScoring.computeRatePerSec(
+          safeRevealed = g.safeRevealedCount,
+          totalSafe = g.config.totalSafeCells,
+          combo = nextPlayerCombo,
+          status = duel.playerStatus,
+          matchStarted = true,
+        )
+        val bRate = DuelScoring.computeRatePerSec(
+          safeRevealed = nextBotSafe,
+          totalSafe = g.config.totalSafeCells,
+          combo = nextBotCombo,
+          status = nextBotStatus,
+          matchStarted = true,
+        )
+        val dt = tickMs / 1000.0
+        val nextPlayerScore = duel.playerScore + pRate * dt
+        val nextBotScore = duel.botScore + bRate * dt
+        val bothDead = duel.playerStatus == DuelSideStatus.DEAD_MINE && nextBotStatus == DuelSideStatus.DEAD_MINE
+
+        _uiState.update { state ->
+          val curDuel = state.duelState ?: return@update state
+          state.copy(
+            duelState = curDuel.copy(
+              playerScore = nextPlayerScore,
+              botScore = nextBotScore,
+              playerRatePerSec = pRate,
+              botRatePerSec = bRate,
+              playerCombo = nextPlayerCombo,
+              botCombo = nextBotCombo,
+              botCells = nextBotCells,
+              botSafeRevealedCount = nextBotSafe,
+              botFlaggedCount = nextBotFlags,
+              botStatus = nextBotStatus,
+              botExplodedIndex = nextBotExploded,
+            ),
+          )
+        }
+
+        if (bothDead) {
+          finishDuelMatch()
+          break
+        }
+      }
+    }
+  }
+
+  private fun finishDuelMatch() {
+    timerJob?.cancel()
+    duelJob?.cancel()
+    val snapshot = _uiState.value
+    val duel = snapshot.duelState ?: return
+    if (duel.matchEnded) return
+
+    val winner = DuelScoring.determineWinner(duel.playerScore, duel.botScore)
+    val finalPlayerScore = duel.playerDisplayScore
+    val finalPhase = when (winner) {
+      com.example.game.model.DuelWinner.PLAYER -> GamePhase.WON
+      com.example.game.model.DuelWinner.BOT -> GamePhase.LOST_TIME
+      com.example.game.model.DuelWinner.DRAW -> GamePhase.WON
+    }
+    _uiState.update { state ->
+      val revealed = state.game.cells.toMutableList()
+      MinesweeperEngine.revealAllMinesOnLoss(revealed)
+      state.copy(
+        game = state.game.copy(cells = revealed, phase = finalPhase),
+        duelState = duel.copy(
+          playerRatePerSec = 0.0,
+          botRatePerSec = 0.0,
+          matchEnded = true,
+          winner = winner,
+        ),
+      )
+    }
+    viewModelScope.launch {
+      val newRec = repo.recordDuelResult(finalPlayerScore)
+      _uiState.update { state ->
+        state.copy(
+          game = state.game.copy(isNewRecord = newRec),
+          activeDialog = if (state.activeDialog == ActiveDialog.NONE) ActiveDialog.RESULT_SUMMARY else state.activeDialog,
+        )
+      }
     }
   }
 
@@ -538,13 +1031,32 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         if (snapshot.isTimerPaused || snapshot.activeDialog != ActiveDialog.NONE) continue
 
         val nextElapsed = (g.elapsedSeconds + 1).coerceAtMost(999)
-        if (g.mode == GameMode.TIMED) {
+        if (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) {
           val nextRemaining = (g.remainingSeconds - 1).coerceAtLeast(0)
           if (nextRemaining == 0) {
+            if (g.mode == GameMode.BOT_DUEL) {
+              _uiState.update { state ->
+                state.copy(game = state.game.copy(elapsedSeconds = nextElapsed, remainingSeconds = 0))
+              }
+              finishDuelMatch()
+              break
+            }
             val revealed = g.cells.toMutableList()
             MinesweeperEngine.revealAllMinesOnLoss(revealed)
             if (snapshot.settings.soundEnabled) sound.playBoom()
             _uiState.update { state ->
+              val fxEnabled = state.settings.explosionFxLevel != ExplosionFxLevel.OFF
+              val firstMine = revealed.indexOfFirst { it.isMine && it.isRevealed && !it.isDefused }
+              val nextExplosion = if (fxEnabled && firstMine >= 0) {
+                buildMineExplosionEvent(
+                  config = state.game.config,
+                  cells = revealed,
+                  primaryIndex = firstMine,
+                  kind = ExplosionKind.COLLAPSE,
+                  includeChain = state.settings.explosionFxLevel == ExplosionFxLevel.FULL,
+                  shakeStrength = 1.0f,
+                )
+              } else state.explosionEvent
               state.copy(
                 game = state.game.copy(
                   cells = revealed,
@@ -554,6 +1066,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
                 ),
                 hapticEventId = state.hapticEventId + 1,
                 lastHapticPulse = HapticPulse.BOOM,
+                explosionEvent = nextExplosion,
               )
             }
             onGameEnded(won = false)
@@ -580,6 +1093,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
   override fun onCleared() {
     super.onCleared()
     timerJob?.cancel()
+    duelJob?.cancel()
     boardGenJob?.cancel()
   }
 }

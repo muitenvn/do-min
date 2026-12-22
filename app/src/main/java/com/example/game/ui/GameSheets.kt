@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,14 +79,17 @@ import com.example.R
 import com.example.game.data.AppSettings
 import com.example.game.data.GamePreferencesRepository
 import com.example.game.data.ModeStats
+import com.example.game.engine.BotDifficulty
 import com.example.game.model.BoardPresetProvider
 import com.example.game.model.CustomBoardConfig
 import com.example.game.model.Difficulty
+import com.example.game.model.ExplosionFxLevel
 import com.example.game.model.GameMode
 import com.example.game.model.GamePhase
 import com.example.game.model.GameState
 import com.example.game.texture.BoardTextureId
 import com.example.game.texture.BoardTextures
+import com.example.game.viewmodel.UpdateNotice
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ShellAccent
 import com.example.ui.theme.ShellAccentDark
@@ -168,6 +172,7 @@ private fun modeIcon(mode: GameMode): ImageVector = when (mode) {
   GameMode.FOG -> Icons.Outlined.VisibilityOff
   GameMode.LIVES -> Icons.Outlined.FavoriteBorder
   GameMode.ENDLESS -> Icons.Outlined.AllInclusive
+  GameMode.BOT_DUEL -> Icons.Rounded.SmartToy
 }
 
 @Composable
@@ -175,11 +180,13 @@ fun ModesDialog(
   currentMode: GameMode,
   currentDifficulty: Difficulty,
   currentCustom: CustomBoardConfig,
-  onStartMode: (GameMode, Difficulty, CustomBoardConfig) -> Unit,
+  currentBotDifficulty: BotDifficulty,
+  onStartMode: (GameMode, Difficulty, CustomBoardConfig, BotDifficulty) -> Unit,
   onDismiss: () -> Unit,
 ) {
   var selectedMode by remember { mutableStateOf(currentMode) }
   var selectedDiff by remember { mutableStateOf(currentDifficulty) }
+  var selectedBotDiff by remember { mutableStateOf(currentBotDifficulty) }
   var customRows by remember { mutableIntStateOf(currentCustom.rows) }
   var customCols by remember { mutableIntStateOf(currentCustom.cols) }
   val maxCustomMines = ((customRows * customCols) - 9).coerceAtLeast(1)
@@ -190,50 +197,64 @@ fun ModesDialog(
     title = str(R.string.action_modes),
     onDismiss = onDismiss,
   ) {
-    // 2-column grid of modes: icon + name only; border solely on active card
+    // Grouped mode sections for scalable readability across upcoming stages
+    val modeGroups = listOf(
+      str(R.string.mode_group_classic_logic) to listOf(GameMode.CLASSIC, GameMode.NO_GUESS, GameMode.FOG),
+      str(R.string.mode_group_challenge) to listOf(GameMode.TIMED, GameMode.LIVES, GameMode.ENDLESS),
+      str(R.string.mode_group_versus) to listOf(GameMode.BOT_DUEL),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      GameMode.entries.chunked(2).forEach { rowItems ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          rowItems.forEach { mode ->
-            val selected = mode == selectedMode
-            val shape = RoundedCornerShape(14.dp)
-            Row(
-              modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 52.dp)
-                .clip(shape)
-                .background(if (selected) ShellSelected else ShellSurface2)
-                .then(
-                  if (selected) Modifier.border(1.5.dp, ShellAccent, shape) else Modifier
+      modeGroups.forEachIndexed { groupIdx, (groupTitle, items) ->
+        SettingSectionLabel(groupTitle, first = groupIdx == 0)
+        items.chunked(2).forEach { rowItems ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            rowItems.forEach { mode ->
+              val selected = mode == selectedMode
+              val shape = RoundedCornerShape(14.dp)
+              Row(
+                modifier = Modifier
+                  .weight(1f)
+                  .heightIn(min = 52.dp)
+                  .clip(shape)
+                  .background(if (selected) ShellSelected else ShellSurface2)
+                  .then(
+                    if (selected) Modifier.border(1.5.dp, ShellAccent, shape) else Modifier
+                  )
+                  .clickable { selectedMode = mode }
+                  .testTag("mode_item_${mode.name.lowercase()}")
+                  .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = modeIcon(mode),
+                  contentDescription = null,
+                  tint = if (selected) ShellAccent else ShellTextSecondary,
+                  modifier = Modifier.size(19.dp),
                 )
-                .clickable { selectedMode = mode }
-                .testTag("mode_item_${mode.name.lowercase()}")
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                imageVector = modeIcon(mode),
-                contentDescription = null,
-                tint = if (selected) ShellAccent else ShellTextSecondary,
-                modifier = Modifier.size(19.dp),
-              )
-              Text(
-                text = str(mode.titleRes()).substringBefore(" ("),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) ShellAccent else ShellTextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-              )
+                Text(
+                  text = str(mode.titleRes()).substringBefore(" ("),
+                  style = MaterialTheme.typography.labelLarge,
+                  color = if (selected) ShellAccent else ShellTextPrimary,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+                )
+              }
             }
+            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
           }
-          if (rowItems.size == 1) Spacer(Modifier.weight(1f))
         }
       }
+      Text(
+        text = str(R.string.mode_roadmap_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = ShellTextMuted,
+        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
+      )
     }
 
     // Single description line for the currently selected mode
@@ -414,12 +435,30 @@ fun ModesDialog(
       }
     }
 
+    if (selectedMode == GameMode.BOT_DUEL) {
+      SettingSectionLabel(str(R.string.duel_bot_difficulty))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        BotDifficulty.entries.forEach { bDiff ->
+          ChoiceChipButton(
+            label = str(bDiff.titleRes()),
+            selected = selectedBotDiff == bDiff,
+            testTag = "bot_diff_${bDiff.storageKey}",
+            onClick = { selectedBotDiff = bDiff },
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+    }
+
     Spacer(Modifier.height(16.dp))
     Button(
       onClick = {
         val nextDiff = if (selectedMode == GameMode.ENDLESS) Difficulty.EASY else selectedDiff
         val nextCustom = CustomBoardConfig(customRows, customCols, safeMines).sanitized()
-        onStartMode(selectedMode, nextDiff, nextCustom)
+        onStartMode(selectedMode, nextDiff, nextCustom, selectedBotDiff)
       },
       modifier = Modifier
         .fillMaxWidth()
@@ -533,6 +572,7 @@ fun TexturePickerSheet(
 fun StatsDialog(
   stats: Map<String, ModeStats>,
   bestWave: Int,
+  bestDuelScore: Int,
   onRequestClear: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -540,7 +580,7 @@ fun StatsDialog(
     title = str(R.string.action_stats),
     onDismiss = onDismiss,
   ) {
-    if (stats.isEmpty() && bestWave == 0) {
+    if (stats.isEmpty() && bestWave == 0 && bestDuelScore == 0) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -594,8 +634,40 @@ fun StatsDialog(
           )
         }
       }
+      if (bestDuelScore > 0) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ShellSurface2)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text(
+              text = str(GameMode.BOT_DUEL.titleRes()),
+              style = MaterialTheme.typography.titleSmall,
+              color = ShellCyan,
+            )
+            Text(
+              text = str(R.string.stats_best_duel_score),
+              style = MaterialTheme.typography.bodySmall,
+              color = ShellTextSecondary,
+            )
+          }
+          Text(
+            text = bestDuelScore.toString(),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = ShellCyan,
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+      }
 
-      GameMode.entries.filter { it != GameMode.ENDLESS }.forEach { mode ->
+      GameMode.entries.filter { it != GameMode.ENDLESS && it != GameMode.BOT_DUEL }.forEach { mode ->
         val modeEntries = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
           .mapNotNull { diff -> stats[GamePreferencesRepository.statKey(mode, diff)] }
         if (modeEntries.isNotEmpty()) {
@@ -675,6 +747,7 @@ fun StatsDialog(
 @Composable
 fun SettingsDialog(
   settings: AppSettings,
+  updateNotice: UpdateNotice,
   onToggleGestureScheme: () -> Unit,
   onSelectHoldDelay: (Int) -> Unit,
   onToggleSmartAutoFlag: () -> Unit,
@@ -682,6 +755,10 @@ fun SettingsDialog(
   onToggleHaptics: () -> Unit,
   onToggleSound: () -> Unit,
   onToggleChord: () -> Unit,
+  onSelectExplosionFx: (ExplosionFxLevel) -> Unit,
+  onToggleScreenShake: () -> Unit,
+  onToggleAutoCheckUpdates: () -> Unit,
+  onCheckUpdateNow: () -> Unit,
   onSelectLanguage: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -751,6 +828,26 @@ fun SettingsDialog(
       }
     }
 
+    SettingSectionLabel(str(R.string.setting_explosion_fx))
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      listOf(
+        ExplosionFxLevel.OFF to str(R.string.fx_off),
+        ExplosionFxLevel.LIGHT to str(R.string.fx_light),
+        ExplosionFxLevel.FULL to str(R.string.fx_full),
+      ).forEach { (level, label) ->
+        ChoiceChipButton(
+          label = label,
+          selected = settings.explosionFxLevel == level,
+          testTag = "explosion_fx_${level.storageKey}",
+          onClick = { onSelectExplosionFx(level) },
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+
     Spacer(Modifier.height(16.dp))
     // One grouped surface for all switches: no per-row frames.
     Column(
@@ -794,6 +891,47 @@ fun SettingsDialog(
         checked = settings.soundEnabled,
         testTag = "toggle_sound",
         onToggle = onToggleSound,
+      )
+      SettingToggleRow(
+        title = str(R.string.setting_screen_shake),
+        subtitle = str(R.string.setting_screen_shake_desc),
+        checked = settings.screenShakeEnabled,
+        testTag = "toggle_screen_shake",
+        onToggle = onToggleScreenShake,
+      )
+      SettingToggleRow(
+        title = str(R.string.setting_auto_check_updates),
+        subtitle = str(R.string.setting_auto_check_updates_desc),
+        checked = settings.autoCheckUpdates,
+        testTag = "toggle_auto_check_updates",
+        onToggle = onToggleAutoCheckUpdates,
+      )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Button(
+      onClick = onCheckUpdateNow,
+      enabled = updateNotice !is UpdateNotice.Checking,
+      modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .testTag("check_update_button"),
+      shape = RoundedCornerShape(12.dp),
+      colors = ButtonDefaults.buttonColors(
+        containerColor = ShellSelected,
+        contentColor = ShellAccent,
+      ),
+    ) {
+      Text(
+        text = when (updateNotice) {
+          UpdateNotice.Checking -> str(R.string.update_checking)
+          is UpdateNotice.UpToDate -> str(R.string.update_up_to_date, updateNotice.version)
+          UpdateNotice.Failed -> str(R.string.update_check_failed)
+          UpdateNotice.None -> str(R.string.action_check_update)
+        },
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }

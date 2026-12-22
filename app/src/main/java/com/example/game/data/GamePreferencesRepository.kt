@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.game.engine.BotDifficulty
 import com.example.game.model.CustomBoardConfig
 import com.example.game.model.Difficulty
+import com.example.game.model.ExplosionFxLevel
 import com.example.game.model.GameMode
 import com.example.game.texture.BoardTextureId
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +34,10 @@ data class AppSettings(
   val holdDelayMs: Int = 300,
   val smartAutoFlag: Boolean = true,
   val languageCode: String = "vi",
+  val explosionFxLevel: ExplosionFxLevel = ExplosionFxLevel.FULL,
+  val screenShakeEnabled: Boolean = true,
+  val duelBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+  val autoCheckUpdates: Boolean = true,
 )
 
 data class ModeStats(
@@ -48,6 +54,7 @@ data class PersistedData(
   val settings: AppSettings = AppSettings(),
   val stats: Map<String, ModeStats> = emptyMap(),
   val bestWave: Int = 0,
+  val bestDuelScore: Int = 0,
 )
 
 class GamePreferencesRepository(private val context: Context) {
@@ -67,7 +74,12 @@ class GamePreferencesRepository(private val context: Context) {
     val HOLD_DELAY_MS = intPreferencesKey("hold_delay_ms")
     val SMART_AUTO_FLAG = booleanPreferencesKey("smart_auto_flag")
     val LANGUAGE = stringPreferencesKey("language_code")
+    val EXPLOSION_FX = stringPreferencesKey("explosion_fx_level")
+    val SCREEN_SHAKE = booleanPreferencesKey("screen_shake")
+    val DUEL_BOT_DIFF = stringPreferencesKey("duel_bot_difficulty")
+    val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     val BEST_WAVE = intPreferencesKey("best_wave")
+    val BEST_DUEL_SCORE = intPreferencesKey("best_duel_score")
 
     fun playedKey(statKey: String) = intPreferencesKey("stat_played_$statKey")
     fun wonKey(statKey: String) = intPreferencesKey("stat_won_$statKey")
@@ -96,11 +108,15 @@ class GamePreferencesRepository(private val context: Context) {
       },
       smartAutoFlag = prefs[Keys.SMART_AUTO_FLAG] ?: true,
       languageCode = prefs[Keys.LANGUAGE]?.takeIf { it == "vi" || it == "en" } ?: "vi",
+      explosionFxLevel = ExplosionFxLevel.fromKey(prefs[Keys.EXPLOSION_FX]),
+      screenShakeEnabled = prefs[Keys.SCREEN_SHAKE] ?: true,
+      duelBotDifficulty = BotDifficulty.fromKey(prefs[Keys.DUEL_BOT_DIFF]),
+      autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
     )
 
     val statsMap = LinkedHashMap<String, ModeStats>()
     for (mode in GameMode.entries) {
-      if (mode == GameMode.ENDLESS) continue
+      if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL) continue
       for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
         val key = statKey(mode, diff)
         val played = prefs[Keys.playedKey(key)] ?: 0
@@ -116,6 +132,7 @@ class GamePreferencesRepository(private val context: Context) {
       settings = settings,
       stats = statsMap,
       bestWave = prefs[Keys.BEST_WAVE] ?: 0,
+      bestDuelScore = prefs[Keys.BEST_DUEL_SCORE] ?: 0,
     )
   }
 
@@ -148,6 +165,10 @@ class GamePreferencesRepository(private val context: Context) {
         },
         smartAutoFlag = prefs[Keys.SMART_AUTO_FLAG] ?: true,
         languageCode = prefs[Keys.LANGUAGE]?.takeIf { it == "vi" || it == "en" } ?: "vi",
+        explosionFxLevel = ExplosionFxLevel.fromKey(prefs[Keys.EXPLOSION_FX]),
+        screenShakeEnabled = prefs[Keys.SCREEN_SHAKE] ?: true,
+        duelBotDifficulty = BotDifficulty.fromKey(prefs[Keys.DUEL_BOT_DIFF]),
+        autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
       )
       val next = transform(current)
       prefs[Keys.QUESTION_MARK] = next.questionMarkEnabled
@@ -160,6 +181,10 @@ class GamePreferencesRepository(private val context: Context) {
       }
       prefs[Keys.SMART_AUTO_FLAG] = next.smartAutoFlag
       prefs[Keys.LANGUAGE] = if (next.languageCode == "en") "en" else "vi"
+      prefs[Keys.EXPLOSION_FX] = next.explosionFxLevel.storageKey
+      prefs[Keys.SCREEN_SHAKE] = next.screenShakeEnabled
+      prefs[Keys.DUEL_BOT_DIFF] = next.duelBotDifficulty.storageKey
+      prefs[Keys.AUTO_CHECK_UPDATES] = next.autoCheckUpdates
     }
   }
 
@@ -198,10 +223,22 @@ class GamePreferencesRepository(private val context: Context) {
     return isNewRecord
   }
 
+  suspend fun recordDuelResult(score: Int): Boolean {
+    var isNewRecord = false
+    context.gameDataStore.edit { prefs ->
+      val prev = prefs[Keys.BEST_DUEL_SCORE] ?: 0
+      if (score > prev) {
+        prefs[Keys.BEST_DUEL_SCORE] = score
+        isNewRecord = true
+      }
+    }
+    return isNewRecord
+  }
+
   suspend fun clearAllStats() {
     context.gameDataStore.edit { prefs ->
       for (mode in GameMode.entries) {
-        if (mode == GameMode.ENDLESS) continue
+        if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL) continue
         for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
           val key = statKey(mode, diff)
           prefs.remove(Keys.playedKey(key))
@@ -210,6 +247,7 @@ class GamePreferencesRepository(private val context: Context) {
         }
       }
       prefs.remove(Keys.BEST_WAVE)
+      prefs.remove(Keys.BEST_DUEL_SCORE)
     }
   }
 
