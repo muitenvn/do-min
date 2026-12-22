@@ -14,19 +14,29 @@ import com.example.game.data.UpdateCheckResult
 import com.example.game.engine.BotAction
 import com.example.game.engine.BotAi
 import com.example.game.engine.BotDifficulty
+import com.example.game.engine.GridTopology
+import com.example.game.engine.Hex6Topology
 import com.example.game.engine.MinesweeperEngine
 import com.example.game.engine.MinesweeperSolver
+import com.example.game.engine.Square8Topology
+import com.example.game.engine.TerritoryBotAction
+import com.example.game.engine.TerritoryEngine
 import com.example.game.model.BoardPresetProvider
 import com.example.game.model.BotDuelState
+import com.example.game.model.BuildingType
+import com.example.game.model.CellMark
+import com.example.game.model.CollapseNotice
 import com.example.game.model.CustomBoardConfig
 import com.example.game.model.Difficulty
 import com.example.game.model.DuelScoring
 import com.example.game.model.DuelSideStatus
 import com.example.game.model.ExplosionFxLevel
+import com.example.game.model.FactionIds
 import com.example.game.model.GameMode
 import com.example.game.model.GamePhase
 import com.example.game.model.GameState
 import com.example.game.model.StatusEvent
+import com.example.game.model.TerritoryState
 import com.example.game.model.ToolMode
 import com.example.game.texture.BoardTextureId
 import com.example.game.ui.ExplosionBurst
@@ -78,7 +88,10 @@ data class GameUiState(
   val stats: Map<String, ModeStats> = emptyMap(),
   val bestWave: Int = 0,
   val bestDuelScore: Int = 0,
+  val territoryWins: Int = 0,
+  val territoryBestDominance: Int = 0,
   val duelState: BotDuelState? = null,
+  val territoryState: TerritoryState? = null,
   val availableUpdate: AppUpdateInfo? = null,
   val updateNotice: UpdateNotice = UpdateNotice.None,
   val activeDialog: ActiveDialog = ActiveDialog.NONE,
@@ -98,39 +111,63 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
 
   private var timerJob: Job? = null
   private var duelJob: Job? = null
+  private var territoryJob: Job? = null
   private var boardGenJob: Job? = null
   private var initializedFromDisk = false
   private var explosionSeq = 0L
+  private var collapseSeq = 0L
   private var playerLastOpenMs = 0L
   private var botLastOpenMs = 0L
   private var botNextMoveMs = 0L
   private var duelClockMs = 0L
   private var duelBotRng: Random = Random.Default
+  private var territoryClockMs = 0L
+  private var territoryRng: Random = Random.Default
+  private val territoryBotNextMoveMs = LongArray(4)
+  private val territoryBotKnownMines = HashSet<Int>()
 
   init {
     viewModelScope.launch {
       val initial = repo.dataFlow.first()
       if (!initializedFromDisk) {
         initializedFromDisk = true
+        val startMode = initial.settings.lastMode
+        val startDiff = initial.settings.lastDifficulty
+        val startCustom = initial.settings.customConfig
+        val startBotDiff = initial.settings.duelBotDifficulty
+        val startBotCount = initial.settings.territoryBotCount
+
+        var initGame = freshGameState(startMode, startDiff, startCustom, wave = 1)
+        var initTerritory: TerritoryState? = null
+        if (startMode == GameMode.TERRITORY) {
+          val seed = System.nanoTime()
+          val (tCells, tState) = TerritoryEngine.createInitialMatch(initGame.config, startBotCount, startBotDiff, seed)
+          initGame = initGame.copy(
+            cells = tCells,
+            phase = GamePhase.PLAYING,
+            firstClickDone = true,
+            safeRevealedCount = tCells.count { it.isRevealed && !it.isMine },
+          )
+          initTerritory = tState
+          resetTerritoryTimers(tState)
+        }
+
         _uiState.update { state ->
           state.copy(
             settings = initial.settings,
             stats = initial.stats,
             bestWave = initial.bestWave,
             bestDuelScore = initial.bestDuelScore,
-            game = freshGameState(
-              mode = initial.settings.lastMode,
-              difficulty = initial.settings.lastDifficulty,
-              custom = initial.settings.customConfig,
-              wave = 1,
-            ),
-            duelState = freshDuelStateIfNeeded(
-              mode = initial.settings.lastMode,
-              difficulty = initial.settings.lastDifficulty,
-              custom = initial.settings.customConfig,
-              botDifficulty = initial.settings.duelBotDifficulty,
-            ),
+            territoryWins = initial.territoryWins,
+            territoryBestDominance = initial.territoryBestDominance,
+            game = initGame,
+            duelState = freshDuelStateIfNeeded(startMode, startDiff, startCustom, startBotDiff),
+            territoryState = initTerritory,
           )
+        }
+        if (startMode == GameMode.TERRITORY) {
+          startTimerIfNeeded()
+          startTerritoryLoop()
         }
         if (initial.settings.autoCheckUpdates) {
           checkForUpdates(manual = false)
@@ -143,6 +180,8 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
             stats = persisted.stats,
             bestWave = persisted.bestWave,
             bestDuelScore = persisted.bestDuelScore,
+            territoryWins = persisted.territoryWins,
+            territoryBestDominance = persisted.territoryBestDominance,
           )
         }
       }
@@ -279,6 +318,14 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch { repo.updateSettings { it.copy(duelBotDifficulty = difficulty) } }
   }
 
+  fun selectTerritoryBuilding(type: BuildingType) {
+    _uiState.update { state ->
+      val t = state.territoryState ?: return@update state
+      val nextType = if (t.selectedBuilding == type) BuildingType.NONE else type
+      state.copy(territoryState = t.copy(selectedBuilding = nextType))
+    }
+  }
+
   fun toggleAutoCheckUpdates() {
     _uiState.update { state ->
       state.copy(settings = state.settings.copy(autoCheckUpdates = !state.settings.autoCheckUpdates))
@@ -400,29 +447,54 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     custom: CustomBoardConfig = _uiState.value.settings.customConfig,
     wave: Int = 1,
     botDifficulty: BotDifficulty = _uiState.value.settings.duelBotDifficulty,
+    territoryBotCount: Int = _uiState.value.settings.territoryBotCount,
   ) {
     timerJob?.cancel()
     duelJob?.cancel()
+    territoryJob?.cancel()
     boardGenJob?.cancel()
     val safeCustom = custom.sanitized()
+    val safeBots = territoryBotCount.coerceIn(1, 3)
+
+    var nextGame = freshGameState(mode, difficulty, safeCustom, wave)
+    var nextTerritory: TerritoryState? = null
+    if (mode == GameMode.TERRITORY) {
+      val seed = System.nanoTime()
+      val (tCells, tState) = TerritoryEngine.createInitialMatch(nextGame.config, safeBots, botDifficulty, seed)
+      nextGame = nextGame.copy(
+        cells = tCells,
+        phase = GamePhase.PLAYING,
+        firstClickDone = true,
+        safeRevealedCount = tCells.count { it.isRevealed && !it.isMine },
+      )
+      nextTerritory = tState
+      resetTerritoryTimers(tState)
+    }
+
     _uiState.update { state ->
       state.copy(
-        game = freshGameState(mode, difficulty, safeCustom, wave),
+        game = nextGame,
         duelState = freshDuelStateIfNeeded(mode, difficulty, safeCustom, botDifficulty),
+        territoryState = nextTerritory,
         settings = state.settings.copy(
           lastMode = mode,
           lastDifficulty = difficulty,
           customConfig = safeCustom,
           duelBotDifficulty = botDifficulty,
+          territoryBotCount = safeBots,
         ),
         toolMode = if (state.settings.tapToFlag) ToolMode.FLAG else ToolMode.REVEAL,
         activeDialog = ActiveDialog.NONE,
         explosionEvent = null,
       )
     }
+    if (mode == GameMode.TERRITORY) {
+      startTimerIfNeeded()
+      startTerritoryLoop()
+    }
     viewModelScope.launch {
       repo.setModeSelection(mode, difficulty, safeCustom)
-      repo.updateSettings { it.copy(duelBotDifficulty = botDifficulty) }
+      repo.updateSettings { it.copy(duelBotDifficulty = botDifficulty, territoryBotCount = safeBots) }
     }
   }
 
@@ -448,6 +520,26 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val duel = snapshot.duelState
     if (g.mode == GameMode.BOT_DUEL && duel != null && duel.playerStatus != DuelSideStatus.ALIVE) return
     val cell = g.cells.getOrNull(index) ?: return
+
+    if (g.mode == GameMode.TERRITORY) {
+      val t = snapshot.territoryState
+      if (t != null && t.selectedBuilding != BuildingType.NONE && cell.isRevealed &&
+        t.owners.getOrNull(index) == FactionIds.PLAYER
+      ) {
+        performTerritoryBuild(index, t.selectedBuilding)
+        return
+      }
+      if (cell.isRevealed) {
+        if (cell.adjacentMines > 0) {
+          if (snapshot.settings.chordEnabled && performTerritoryChord(index)) return
+          if (snapshot.settings.smartAutoFlag) performSmartAutoFlag(index)
+        }
+        return
+      }
+      if (snapshot.settings.tapToFlag) performToggleMark(index)
+      else performTerritoryReveal(index, FactionIds.PLAYER)
+      return
+    }
 
     // Tapping a revealed number attempts chord first, then smart auto-flag if enabled
     if (cell.isRevealed) {
@@ -479,23 +571,37 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val cell = g.cells.getOrNull(index) ?: return
     if (cell.isRevealed) {
       if (cell.adjacentMines > 0 && snapshot.settings.chordEnabled) {
-        performChord(index)
+        if (g.mode == GameMode.TERRITORY) performTerritoryChord(index)
+        else performChord(index)
       }
       return
     }
     // Long press always executes the opposite action of tap
     if (snapshot.settings.tapToFlag) {
-      performReveal(index)
+      if (g.mode == GameMode.TERRITORY) performTerritoryReveal(index, FactionIds.PLAYER)
+      else performReveal(index)
     } else {
       performToggleMark(index)
     }
   }
 
+  private fun topologyForMode(mode: GameMode): GridTopology =
+    if (mode == GameMode.HEX) Hex6Topology else Square8Topology
+
+  private fun maxMinesPerCellForMode(mode: GameMode): Int =
+    if (mode == GameMode.MULTI_MINE) 3 else 1
+
   private fun performSmartAutoFlag(index: Int): Boolean {
     val snapshot = _uiState.value
     val g = snapshot.game
     if (!g.firstClickDone) return false
-    val res = MinesweeperEngine.autoFlagObviousNeighbors(g.cells, g.config, index) ?: return false
+    val res = MinesweeperEngine.autoFlagObviousNeighbors(
+      cells = g.cells,
+      config = g.config,
+      centerIndex = index,
+      topology = topologyForMode(g.mode),
+      maxMinesPerCell = maxMinesPerCellForMode(g.mode),
+    ) ?: return false
     val (newCells, totalFlags, newlyFlagged) = res
     _uiState.update { state ->
       state.copy(
@@ -520,6 +626,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       cells = snapshot.game.cells,
       index = index,
       questionMarkEnabled = snapshot.settings.questionMarkEnabled,
+      maxFlagsPerCell = maxMinesPerCellForMode(snapshot.game.mode),
     ) ?: return
     val (newCells, flaggedCount) = res
     val addedFlag = newCells[index].mark == com.example.game.model.CellMark.FLAG
@@ -550,6 +657,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       startIndex = index,
       mode = g.mode,
       livesRemaining = g.livesRemaining,
+      topology = topologyForMode(g.mode),
     )
     if (!outcome.revealedAny) return
     applyMoveOutcome(outcome)
@@ -565,6 +673,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       centerIndex = index,
       mode = g.mode,
       livesRemaining = g.livesRemaining,
+      topology = topologyForMode(g.mode),
     ) ?: return false
     if (!outcome.revealedAny) return false
     applyMoveOutcome(outcome)
@@ -574,6 +683,8 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
   private fun generateAndOpenFirstCell(startIndex: Int) {
     val snapshot = _uiState.value
     val g = snapshot.game
+    val topology = topologyForMode(g.mode)
+    val maxPerCell = maxMinesPerCellForMode(g.mode)
     val needsLogic = g.mode == GameMode.NO_GUESS
     if (needsLogic) {
       _uiState.update { it.copy(game = it.game.copy(phase = GamePhase.GENERATING)) }
@@ -584,19 +695,20 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       val duelSeed = System.nanoTime()
       val generated = if (needsLogic) {
         withContext(Dispatchers.Default) {
-          MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = true)
+          MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = true, topology = topology)
         }
       } else if (g.mode == GameMode.BOT_DUEL) {
-        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false, random = Random(duelSeed))
+        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false, random = Random(duelSeed), topology = topology)
       } else {
-        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false)
+        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false, topology = topology, maxMinesPerCell = maxPerCell)
       }
 
       // Apply first reveal preserving any flags player placed before first reveal
       val merged = generated.cells.mapIndexed { idx, cell ->
-        val existingMark = _uiState.value.game.cells.getOrNull(idx)?.mark
-          ?: com.example.game.model.CellMark.NONE
-        if (idx == startIndex) cell else cell.copy(mark = existingMark)
+        val existing = _uiState.value.game.cells.getOrNull(idx)
+        val existingMark = existing?.mark ?: CellMark.NONE
+        val existingFlagCount = existing?.flagCount ?: 0
+        if (idx == startIndex) cell else cell.copy(mark = existingMark, flagCount = existingFlagCount)
       }
 
       val outcome = MinesweeperEngine.reveal(
@@ -605,6 +717,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         startIndex = startIndex,
         mode = g.mode,
         livesRemaining = g.livesRemaining,
+        topology = topology,
       )
       if (g.mode == GameMode.BOT_DUEL) {
         val botOutcome = MinesweeperEngine.reveal(
@@ -1008,7 +1121,11 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val g = snapshot.game
     if (!g.firstClickDone || g.isGameOver) return
 
-    val hint = MinesweeperSolver.findHint(g.cells, g.config)
+    val hint = if (g.mode == GameMode.MULTI_MINE) {
+      MinesweeperSolver.findMultiMineHint(g.cells, g.config, maxMinesPerCell = 3, topology = topologyForMode(g.mode))
+    } else {
+      MinesweeperSolver.findHint(g.cells, g.config, topology = topologyForMode(g.mode))
+    }
     val event = if (hint != null) StatusEvent.HintFound(hint.kind) else StatusEvent.HintNone
     _uiState.update { state ->
       state.copy(
@@ -1031,7 +1148,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         if (snapshot.isTimerPaused || snapshot.activeDialog != ActiveDialog.NONE) continue
 
         val nextElapsed = (g.elapsedSeconds + 1).coerceAtMost(999)
-        if (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) {
+        if (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL || g.mode == GameMode.TERRITORY) {
           val nextRemaining = (g.remainingSeconds - 1).coerceAtLeast(0)
           if (nextRemaining == 0) {
             if (g.mode == GameMode.BOT_DUEL) {
@@ -1039,6 +1156,13 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
                 state.copy(game = state.game.copy(elapsedSeconds = nextElapsed, remainingSeconds = 0))
               }
               finishDuelMatch()
+              break
+            }
+            if (g.mode == GameMode.TERRITORY) {
+              _uiState.update { state ->
+                state.copy(game = state.game.copy(elapsedSeconds = nextElapsed, remainingSeconds = 0))
+              }
+              finishTerritoryMatch()
               break
             }
             val revealed = g.cells.toMutableList()
@@ -1090,10 +1214,345 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     }
   }
 
+  private fun resetTerritoryTimers(territory: TerritoryState) {
+    territoryClockMs = 0L
+    territoryRng = Random(territory.seed xor 0x3C6EF35FL)
+    territoryBotKnownMines.clear()
+    for (fid in 0..3) {
+      territoryBotNextMoveMs[fid] = TerritoryEngine.moveIntervalMs(territory.botDifficulty, territoryRng)
+    }
+  }
+
+  private fun buildCollapseExplosionEvent(
+    config: com.example.game.model.BoardConfig,
+    collapsedIndices: List<Int>,
+  ): ExplosionEvent {
+    val bursts = ArrayList<ExplosionBurst>()
+    val capped = collapsedIndices.take(12)
+    capped.forEachIndexed { idx, cellIdx ->
+      bursts.add(
+        ExplosionBurst(
+          row = config.rowOf(cellIdx),
+          col = config.colOf(cellIdx),
+          kind = if (idx == 0) ExplosionKind.COLLAPSE else ExplosionKind.CHAIN,
+          delayMs = idx * 45L,
+          intensity = if (idx == 0) 1.35f else 0.78f,
+        ),
+      )
+    }
+    return ExplosionEvent(id = ++explosionSeq, bursts = bursts, shakeStrength = 1.25f)
+  }
+
+  private fun performTerritoryBuild(index: Int, type: BuildingType) {
+    val snapshot = _uiState.value
+    val t = snapshot.territoryState ?: return
+    val player = t.playerFaction ?: return
+    val result = TerritoryEngine.placeBuilding(
+      cells = snapshot.game.cells,
+      owners = t.owners,
+      buildings = t.buildings,
+      index = index,
+      factionId = FactionIds.PLAYER,
+      type = type,
+      availableResources = player.resources,
+    )
+    if (result == null) {
+      if (player.resources < type.cost && t.buildings.getOrNull(index) == BuildingType.NONE) {
+        _uiState.update { state ->
+          state.copy(
+            game = state.game.copy(lastToastEvent = StatusEvent.TerritoryNotEnoughRes),
+            toastEventId = state.toastEventId + 1,
+            hapticEventId = state.hapticEventId + 1,
+            lastHapticPulse = HapticPulse.WARNING,
+          )
+        }
+      }
+      return
+    }
+    val riskyCluster = type == BuildingType.FACTORY &&
+      TerritoryEngine.isClusterExposed(snapshot.game.cells, t.owners, snapshot.game.config, index, FactionIds.PLAYER)
+    val nextFactionsRaw = t.factions.map { f ->
+      if (f.id == FactionIds.PLAYER) f.copy(resources = result.remainingResources) else f
+    }
+    val nextFactions = TerritoryEngine.recomputeFactionMetrics(nextFactionsRaw, t.owners, result.buildings, snapshot.game.config)
+    val keepSelected = if (result.remainingResources >= type.cost) type else BuildingType.NONE
+    if (snapshot.settings.soundEnabled) sound.playFlag(true)
+    _uiState.update { state ->
+      val toast = if (riskyCluster) StatusEvent.TerritoryClusterRisk else state.game.lastToastEvent
+      state.copy(
+        game = state.game.copy(lastToastEvent = toast),
+        territoryState = state.territoryState?.copy(
+          buildings = result.buildings,
+          factions = nextFactions,
+          selectedBuilding = keepSelected,
+        ),
+        toastEventId = if (riskyCluster) state.toastEventId + 1 else state.toastEventId,
+        hapticEventId = state.hapticEventId + 1,
+        lastHapticPulse = HapticPulse.TAP,
+      )
+    }
+  }
+
+  private fun performTerritoryChord(centerIndex: Int): Boolean {
+    val snapshot = _uiState.value
+    val g = snapshot.game
+    val center = g.cells.getOrNull(centerIndex) ?: return false
+    if (!center.isRevealed || center.adjacentMines <= 0) return false
+    val neighbors = MinesweeperEngine.neighborIndices(g.config, centerIndex)
+    val flags = neighbors.count { g.cells[it].mark == CellMark.FLAG || g.cells[it].isDefused }
+    if (flags != center.adjacentMines) return false
+    val targets = neighbors.filter { !g.cells[it].isRevealed && !g.cells[it].isDefused && g.cells[it].mark != CellMark.FLAG }
+    if (targets.isEmpty()) return false
+    var acted = false
+    for (target in targets) {
+      val hit = performTerritoryReveal(target, FactionIds.PLAYER)
+      acted = true
+      if (hit) break
+    }
+    return acted
+  }
+
+  /**
+   * Executes a Territory reveal. Returns true if the move triggered a mine collapse.
+   */
+  private fun performTerritoryReveal(index: Int, factionId: Int): Boolean {
+    val snapshot = _uiState.value
+    val g = snapshot.game
+    val t = snapshot.territoryState ?: return false
+    if (t.matchEnded) return false
+    val res = TerritoryEngine.revealForFaction(
+      cells = g.cells,
+      owners = t.owners,
+      buildings = t.buildings,
+      craters = t.craters,
+      radarMarks = t.radarMarks,
+      config = g.config,
+      targetIndex = index,
+      factionId = factionId,
+      random = territoryRng,
+    )
+    if (!res.didChange) return false
+
+    if (res.hitMine) {
+      territoryBotKnownMines.removeAll(res.collapsedIndices.toSet())
+    }
+    val updatedFactionsRaw = t.factions.map { f ->
+      if (res.hitMine && f.id == factionId) {
+        f.copy(
+          collapsesSuffered = f.collapsesSuffered + 1,
+          lastCollapsedTiles = (res.collapsedIndices.size - 1).coerceAtLeast(0),
+        )
+      } else f
+    }
+    val nextFactions = TerritoryEngine.recomputeFactionMetrics(updatedFactionsRaw, res.owners, res.buildings, g.config)
+    val lostTilesCount = (res.collapsedIndices.size - 1).coerceAtLeast(0)
+    val collapseNotice = if (res.hitMine) {
+      CollapseNotice(
+        eventId = ++collapseSeq,
+        factionId = factionId,
+        lostTiles = lostTilesCount,
+        lostBuildings = res.lostBuildings,
+      )
+    } else t.lastCollapseNotice
+
+    val fxEnabled = snapshot.settings.explosionFxLevel != ExplosionFxLevel.OFF
+    val nextExplosion = if (res.hitMine && fxEnabled) {
+      buildCollapseExplosionEvent(g.config, res.collapsedIndices)
+    } else snapshot.explosionEvent
+
+    if (snapshot.settings.soundEnabled) {
+      if (res.hitMine) sound.playBoom() else if (factionId == FactionIds.PLAYER) sound.playReveal()
+    }
+
+    val safeRevealed = res.cells.count { it.isRevealed && !it.isMine }
+    val flagged = res.cells.count { it.mark == CellMark.FLAG }
+    val toastEvent = if (res.hitMine) {
+      StatusEvent.TerritoryCollapse(factionId, lostTilesCount, res.lostBuildings)
+    } else null
+
+    _uiState.update { state ->
+      state.copy(
+        game = state.game.copy(
+          cells = res.cells,
+          safeRevealedCount = safeRevealed,
+          flaggedCount = flagged,
+          lastRevealedIndex = index,
+          hint = null,
+          lastToastEvent = toastEvent ?: state.game.lastToastEvent,
+        ),
+        territoryState = state.territoryState?.copy(
+          owners = res.owners,
+          buildings = res.buildings,
+          craters = res.craters,
+          radarMarks = res.radarMarks,
+          factions = nextFactions,
+          lastCollapseNotice = collapseNotice,
+        ),
+        toastEventId = if (toastEvent != null) state.toastEventId + 1 else state.toastEventId,
+        hapticEventId = if (factionId == FactionIds.PLAYER || res.hitMine) state.hapticEventId + 1 else state.hapticEventId,
+        lastHapticPulse = if (res.hitMine) HapticPulse.BOOM else HapticPulse.TAP,
+        explosionEvent = nextExplosion,
+      )
+    }
+    return res.hitMine
+  }
+
+  private fun startTerritoryLoop() {
+    territoryJob?.cancel()
+    territoryJob = viewModelScope.launch {
+      val tickMs = 150L
+      while (true) {
+        delay(tickMs)
+        val snapshot = _uiState.value
+        val g = snapshot.game
+        val t = snapshot.territoryState ?: break
+        if (g.mode != GameMode.TERRITORY || g.phase != GamePhase.PLAYING || t.matchEnded) break
+        if (snapshot.isTimerPaused || snapshot.activeDialog != ActiveDialog.NONE) continue
+
+        territoryClockMs += tickMs
+        val dt = tickMs / 1000.0
+        var nextRadarMarks = t.radarMarks
+        var playerRadarPinged = false
+
+        val tickedFactions = t.factions.map { f ->
+          var nextRadarMs = f.radarProgressMs
+          if (f.factoryCount > 0) {
+            nextRadarMs += tickMs * f.factoryCount
+            if (nextRadarMs >= TerritoryEngine.RADAR_INTERVAL_MS) {
+              nextRadarMs = 0L
+              if (f.isPlayer) {
+                val mineIdx = TerritoryEngine.findRadarTarget(g.cells, t.owners, nextRadarMarks, g.config, f.id)
+                if (mineIdx >= 0) {
+                  nextRadarMarks = nextRadarMarks + mineIdx
+                  playerRadarPinged = true
+                }
+              } else {
+                val mineIdx = TerritoryEngine.findRadarTarget(g.cells, t.owners, territoryBotKnownMines, g.config, f.id)
+                if (mineIdx >= 0) {
+                  territoryBotKnownMines.add(mineIdx)
+                }
+              }
+            }
+          }
+          f.copy(
+            resources = f.resources + f.resourceRatePerSec * dt,
+            dominance = f.dominance + f.dominanceRatePerSec * dt,
+            radarProgressMs = nextRadarMs,
+          )
+        }
+
+        _uiState.update { state ->
+          val cur = state.territoryState ?: return@update state
+          state.copy(
+            game = if (playerRadarPinged) state.game.copy(lastToastEvent = StatusEvent.TerritoryRadarFound) else state.game,
+            toastEventId = if (playerRadarPinged) state.toastEventId + 1 else state.toastEventId,
+            territoryState = cur.copy(
+              factions = tickedFactions,
+              radarMarks = nextRadarMarks,
+            ),
+          )
+        }
+
+        // Step each AI bot concurrently on its own staggered cadence
+        for (botFaction in tickedFactions) {
+          if (botFaction.isPlayer) continue
+          val fid = botFaction.id
+          if (territoryClockMs < territoryBotNextMoveMs[fid]) continue
+          val diff = botFaction.difficulty ?: t.botDifficulty
+          territoryBotNextMoveMs[fid] = territoryClockMs + TerritoryEngine.moveIntervalMs(diff, territoryRng)
+
+          val liveSnap = _uiState.value
+          val liveT = liveSnap.territoryState ?: break
+          val liveFaction = liveT.factions.firstOrNull { it.id == fid } ?: continue
+          val botViewCells = if (territoryBotKnownMines.isEmpty()) liveSnap.game.cells else {
+            liveSnap.game.cells.mapIndexed { idx, c ->
+              if (idx in territoryBotKnownMines && !c.isRevealed && c.mark == CellMark.NONE) {
+                c.copy(mark = CellMark.FLAG)
+              } else c
+            }
+          }
+          when (
+            val action = TerritoryEngine.chooseBotAction(
+              cells = botViewCells,
+              owners = liveT.owners,
+              buildings = liveT.buildings,
+              config = liveSnap.game.config,
+              faction = liveFaction,
+              random = territoryRng,
+            )
+          ) {
+            is TerritoryBotAction.Reveal -> performTerritoryReveal(action.index, fid)
+            is TerritoryBotAction.Flag -> {
+              territoryBotKnownMines.add(action.index)
+            }
+            is TerritoryBotAction.Build -> {
+              val bRes = TerritoryEngine.placeBuilding(
+                cells = liveSnap.game.cells,
+                owners = liveT.owners,
+                buildings = liveT.buildings,
+                index = action.index,
+                factionId = fid,
+                type = action.type,
+                availableResources = liveFaction.resources,
+              )
+              if (bRes != null) {
+                val rawF = liveT.factions.map { f ->
+                  if (f.id == fid) f.copy(resources = bRes.remainingResources) else f
+                }
+                val recomputed = TerritoryEngine.recomputeFactionMetrics(rawF, liveT.owners, bRes.buildings, liveSnap.game.config)
+                _uiState.update { st ->
+                  val curT = st.territoryState ?: return@update st
+                  st.copy(territoryState = curT.copy(buildings = bRes.buildings, factions = recomputed))
+                }
+              }
+            }
+            null -> Unit
+          }
+        }
+      }
+    }
+  }
+
+  private fun finishTerritoryMatch() {
+    timerJob?.cancel()
+    territoryJob?.cancel()
+    val snapshot = _uiState.value
+    val t = snapshot.territoryState ?: return
+    if (t.matchEnded) return
+
+    val winnerId = TerritoryEngine.determineWinner(t.factions)
+    val playerWon = winnerId == FactionIds.PLAYER
+    val playerDominance = t.playerFaction?.displayDominance ?: 0
+    val finalPhase = if (playerWon) GamePhase.WON else GamePhase.LOST_TIME
+
+    _uiState.update { state ->
+      state.copy(
+        game = state.game.copy(phase = finalPhase),
+        territoryState = t.copy(
+          winnerFactionId = winnerId,
+          matchEnded = true,
+          selectedBuilding = BuildingType.NONE,
+        ),
+      )
+    }
+
+    viewModelScope.launch {
+      val newRec = repo.recordTerritoryResult(won = playerWon, dominance = playerDominance)
+      _uiState.update { state ->
+        state.copy(
+          game = state.game.copy(isNewRecord = newRec),
+          territoryState = state.territoryState?.copy(isNewRecord = newRec),
+          activeDialog = if (state.activeDialog == ActiveDialog.NONE) ActiveDialog.RESULT_SUMMARY else state.activeDialog,
+        )
+      }
+    }
+  }
+
   override fun onCleared() {
     super.onCleared()
     timerJob?.cancel()
     duelJob?.cancel()
+    territoryJob?.cancel()
     boardGenJob?.cancel()
   }
 }

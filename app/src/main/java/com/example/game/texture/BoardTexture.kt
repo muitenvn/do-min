@@ -74,8 +74,10 @@ data class BoardTextureSpec(
   val highlightChordFill: Color,
   val isRetroBevel: Boolean,
 ) {
-  fun numberColor(count: Int): Color =
-    numberColors.getOrElse(count.coerceIn(0, 8)) { numberColors.last() }
+  fun numberColor(count: Int): Color = when {
+    count > 8 -> wrongFlagColor
+    else -> numberColors.getOrElse(count.coerceIn(0, 8)) { numberColors.last() }
+  }
 }
 
 object BoardTextures {

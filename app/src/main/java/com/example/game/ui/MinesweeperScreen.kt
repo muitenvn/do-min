@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.model.FactionIds
 import com.example.game.model.GameMode
 import com.example.game.model.GamePhase
 import com.example.game.model.HintKind
@@ -136,8 +137,9 @@ fun MinesweeperScreen(
   }
 
   val g = uiState.game
-  val timerValue = if (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) g.remainingSeconds else g.elapsedSeconds
-  val isTimerWarning = (g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL) && !g.isGameOver && g.remainingSeconds <= 10
+  val isCountdownMode = g.mode == GameMode.TIMED || g.mode == GameMode.BOT_DUEL || g.mode == GameMode.TERRITORY
+  val timerValue = if (isCountdownMode) g.remainingSeconds else g.elapsedSeconds
+  val isTimerWarning = isCountdownMode && !g.isGameOver && g.remainingSeconds <= 10
   val smileyMood = when {
     g.phase == GamePhase.WON -> SmileyMood.WIN
     g.phase == GamePhase.LOST_MINE || g.phase == GamePhase.LOST_TIME -> SmileyMood.DEAD
@@ -178,6 +180,8 @@ fun MinesweeperScreen(
                 playerSafeRevealed = g.safeRevealedCount,
                 onFinishNow = viewModel::finishDuelNow,
               )
+            } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
+              TerritoryHudBar(territory = uiState.territoryState)
             }
             BoardStage(
               uiState = uiState,
@@ -191,6 +195,12 @@ fun MinesweeperScreen(
                 .weight(1f)
                 .fillMaxWidth(),
             )
+            if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
+              TerritoryBuildBar(
+                territory = uiState.territoryState,
+                onSelectBuilding = viewModel::selectTerritoryBuilding,
+              )
+            }
           }
           LandscapeSideRail(
             minesRemaining = g.minesRemaining,
@@ -238,6 +248,8 @@ fun MinesweeperScreen(
               playerSafeRevealed = g.safeRevealedCount,
               onFinishNow = viewModel::finishDuelNow,
             )
+          } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
+            TerritoryHudBar(territory = uiState.territoryState)
           } else {
             ContextualModeBadge(
               mode = g.mode,
@@ -261,13 +273,21 @@ fun MinesweeperScreen(
               .fillMaxWidth(),
           )
 
-          MinimalBottomBar(
-            tapToFlag = uiState.settings.tapToFlag,
-            hintEnabled = hintEnabled,
-            onToggleGesture = viewModel::toggleGestureScheme,
-            onHint = viewModel::requestHint,
-            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-          )
+          if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
+            TerritoryBuildBar(
+              territory = uiState.territoryState,
+              onSelectBuilding = viewModel::selectTerritoryBuilding,
+              modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+            )
+          } else {
+            MinimalBottomBar(
+              tapToFlag = uiState.settings.tapToFlag,
+              hintEnabled = hintEnabled,
+              onToggleGesture = viewModel::toggleGestureScheme,
+              onHint = viewModel::requestHint,
+              modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+            )
+          }
         }
       }
     }
@@ -281,8 +301,16 @@ fun MinesweeperScreen(
       currentDifficulty = g.difficulty,
       currentCustom = uiState.settings.customConfig,
       currentBotDifficulty = uiState.settings.duelBotDifficulty,
-      onStartMode = { mode, diff, custom, botDiff ->
-        viewModel.startNewGame(mode, diff, custom, wave = 1, botDifficulty = botDiff)
+      currentTerritoryBotCount = uiState.settings.territoryBotCount,
+      onStartMode = { mode, diff, custom, botDiff, tBots ->
+        viewModel.startNewGame(
+          mode = mode,
+          difficulty = diff,
+          custom = custom,
+          wave = 1,
+          botDifficulty = botDiff,
+          territoryBotCount = tBots,
+        )
       },
       onDismiss = viewModel::dismissDialog,
     )
@@ -295,6 +323,8 @@ fun MinesweeperScreen(
       stats = uiState.stats,
       bestWave = uiState.bestWave,
       bestDuelScore = uiState.bestDuelScore,
+      territoryWins = uiState.territoryWins,
+      territoryBestDominance = uiState.territoryBestDominance,
       onRequestClear = viewModel::requestClearStats,
       onDismiss = viewModel::dismissDialog,
     )
@@ -338,6 +368,15 @@ fun MinesweeperScreen(
         totalSafe = g.config.totalSafeCells,
         bestDuelScore = uiState.bestDuelScore,
         isNewRecord = g.isNewRecord,
+        onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
+        onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
+        onDismiss = viewModel::dismissDialog,
+      )
+    } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
+      TerritoryResultDialog(
+        territory = uiState.territoryState,
+        territoryWins = uiState.territoryWins,
+        bestDominance = uiState.territoryBestDominance,
         onPlayAgain = { viewModel.requestRestart(requireConfirmIfActive = false) },
         onOpenModes = { viewModel.openDialog(ActiveDialog.MODES) },
         onDismiss = viewModel::dismissDialog,
@@ -724,6 +763,30 @@ private fun ContextualModeBadge(
           .padding(horizontal = 12.dp, vertical = 4.dp),
       )
     }
+    GameMode.HEX -> {
+      Text(
+        text = str(R.string.badge_hex_mode),
+        style = MaterialTheme.typography.labelMedium,
+        color = ShellCyan,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
+    GameMode.MULTI_MINE -> {
+      Text(
+        text = str(R.string.badge_multi_mine_mode),
+        style = MaterialTheme.typography.labelMedium,
+        color = ShellWarning,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
     else -> Unit
   }
 }
@@ -746,6 +809,16 @@ private fun BoardStage(
     g.phase == GamePhase.GENERATING -> str(R.string.status_generating) to ShellAccent
     bannerEvent is StatusEvent.ShieldHit -> str(R.string.status_hit_shield) to ShellWarning
     bannerEvent is StatusEvent.AutoFlagged -> str(R.string.status_auto_flagged, bannerEvent.count) to ShellWarning
+    bannerEvent is StatusEvent.TerritoryCollapse && bannerEvent.factionId == FactionIds.PLAYER ->
+      str(R.string.territory_collapse_you, bannerEvent.lostTiles, bannerEvent.lostBuildings) to ShellDanger
+    bannerEvent is StatusEvent.TerritoryCollapse ->
+      str(R.string.territory_collapse_bot, bannerEvent.factionId, bannerEvent.lostTiles, bannerEvent.lostBuildings) to ShellWarning
+    bannerEvent is StatusEvent.TerritoryNotEnoughRes ->
+      str(R.string.territory_not_enough_res) to ShellWarning
+    bannerEvent is StatusEvent.TerritoryClusterRisk ->
+      str(R.string.territory_cluster_risk) to ShellWarning
+    bannerEvent is StatusEvent.TerritoryRadarFound ->
+      str(R.string.territory_radar_found) to ShellCyan
     bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.SAFE ->
       str(R.string.status_hint_safe) to ShellCyan
     bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.MINE ->
@@ -762,8 +835,17 @@ private fun BoardStage(
     val minTile = with(density) { 20.dp.toPx() }
     val rows = g.config.rows
     val cols = g.config.cols
-    val tile = max(min((availW - 2 * pad) / cols, (availH - 2 * pad) / rows), minTile)
-    val wrappedH = rows * tile + 2 * pad
+    val isHex = g.mode == GameMode.HEX
+    val tile = if (isHex) {
+      HexLayout.fitHexWidth(availW - 2 * pad, availH - 2 * pad, rows, cols, minTile)
+    } else {
+      max(min((availW - 2 * pad) / cols, (availH - 2 * pad) / rows), minTile)
+    }
+    val wrappedH = if (isHex) {
+      HexLayout.totalHeight(rows, tile) + 2 * pad
+    } else {
+      rows * tile + 2 * pad
+    }
     // Zoomed or taller than the stage: use the whole stage. Otherwise hug the board and centre it.
     val frameModifier = if (viewport.scale > 1.01f || wrappedH >= availH) {
       Modifier.fillMaxSize()
@@ -793,10 +875,13 @@ private fun BoardStage(
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val innerW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val innerH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val fitTile = min(innerW / cols, innerH / rows)
-        val baseTilePx = max(fitTile, minTile)
-        val bw = cols * baseTilePx * viewport.scale
-        val bh = rows * baseTilePx * viewport.scale
+        val baseTilePx = if (isHex) {
+          HexLayout.fitHexWidth(innerW, innerH, rows, cols, minTile)
+        } else {
+          max(min(innerW / cols, innerH / rows), minTile)
+        }
+        val bw = if (isHex) HexLayout.totalWidth(cols, baseTilePx * viewport.scale) else cols * baseTilePx * viewport.scale
+        val bh = if (isHex) HexLayout.totalHeight(rows, baseTilePx * viewport.scale) else rows * baseTilePx * viewport.scale
         val origin = Offset(
           x = (innerW - bw) * 0.5f + viewport.offsetX,
           y = (innerH - bh) * 0.5f + viewport.offsetY,
@@ -813,6 +898,7 @@ private fun BoardStage(
           onLongPressCell = viewModel::onLongPressCell,
           onPressingChanged = onPressingChanged,
           modifier = Modifier.fillMaxSize(),
+          territoryState = uiState.territoryState,
         )
 
         ExplosionOverlay(
@@ -821,6 +907,7 @@ private fun BoardStage(
           boardOrigin = origin,
           tileSizePx = baseTilePx * viewport.scale,
           modifier = Modifier.fillMaxSize(),
+          isHex = isHex,
         )
       }
     }

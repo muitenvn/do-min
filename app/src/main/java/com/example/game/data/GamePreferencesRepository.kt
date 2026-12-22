@@ -37,6 +37,7 @@ data class AppSettings(
   val explosionFxLevel: ExplosionFxLevel = ExplosionFxLevel.FULL,
   val screenShakeEnabled: Boolean = true,
   val duelBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+  val territoryBotCount: Int = 2,
   val autoCheckUpdates: Boolean = true,
 )
 
@@ -55,6 +56,8 @@ data class PersistedData(
   val stats: Map<String, ModeStats> = emptyMap(),
   val bestWave: Int = 0,
   val bestDuelScore: Int = 0,
+  val territoryWins: Int = 0,
+  val territoryBestDominance: Int = 0,
 )
 
 class GamePreferencesRepository(private val context: Context) {
@@ -77,9 +80,12 @@ class GamePreferencesRepository(private val context: Context) {
     val EXPLOSION_FX = stringPreferencesKey("explosion_fx_level")
     val SCREEN_SHAKE = booleanPreferencesKey("screen_shake")
     val DUEL_BOT_DIFF = stringPreferencesKey("duel_bot_difficulty")
+    val TERRITORY_BOT_COUNT = intPreferencesKey("territory_bot_count")
     val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     val BEST_WAVE = intPreferencesKey("best_wave")
     val BEST_DUEL_SCORE = intPreferencesKey("best_duel_score")
+    val TERRITORY_WINS = intPreferencesKey("territory_wins")
+    val TERRITORY_BEST_DOM = intPreferencesKey("territory_best_dominance")
 
     fun playedKey(statKey: String) = intPreferencesKey("stat_played_$statKey")
     fun wonKey(statKey: String) = intPreferencesKey("stat_won_$statKey")
@@ -111,12 +117,13 @@ class GamePreferencesRepository(private val context: Context) {
       explosionFxLevel = ExplosionFxLevel.fromKey(prefs[Keys.EXPLOSION_FX]),
       screenShakeEnabled = prefs[Keys.SCREEN_SHAKE] ?: true,
       duelBotDifficulty = BotDifficulty.fromKey(prefs[Keys.DUEL_BOT_DIFF]),
+      territoryBotCount = (prefs[Keys.TERRITORY_BOT_COUNT] ?: 2).coerceIn(1, 3),
       autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
     )
 
     val statsMap = LinkedHashMap<String, ModeStats>()
     for (mode in GameMode.entries) {
-      if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL) continue
+      if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY) continue
       for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
         val key = statKey(mode, diff)
         val played = prefs[Keys.playedKey(key)] ?: 0
@@ -133,6 +140,8 @@ class GamePreferencesRepository(private val context: Context) {
       stats = statsMap,
       bestWave = prefs[Keys.BEST_WAVE] ?: 0,
       bestDuelScore = prefs[Keys.BEST_DUEL_SCORE] ?: 0,
+      territoryWins = prefs[Keys.TERRITORY_WINS] ?: 0,
+      territoryBestDominance = prefs[Keys.TERRITORY_BEST_DOM] ?: 0,
     )
   }
 
@@ -168,6 +177,7 @@ class GamePreferencesRepository(private val context: Context) {
         explosionFxLevel = ExplosionFxLevel.fromKey(prefs[Keys.EXPLOSION_FX]),
         screenShakeEnabled = prefs[Keys.SCREEN_SHAKE] ?: true,
         duelBotDifficulty = BotDifficulty.fromKey(prefs[Keys.DUEL_BOT_DIFF]),
+        territoryBotCount = (prefs[Keys.TERRITORY_BOT_COUNT] ?: 2).coerceIn(1, 3),
         autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
       )
       val next = transform(current)
@@ -184,6 +194,7 @@ class GamePreferencesRepository(private val context: Context) {
       prefs[Keys.EXPLOSION_FX] = next.explosionFxLevel.storageKey
       prefs[Keys.SCREEN_SHAKE] = next.screenShakeEnabled
       prefs[Keys.DUEL_BOT_DIFF] = next.duelBotDifficulty.storageKey
+      prefs[Keys.TERRITORY_BOT_COUNT] = next.territoryBotCount.coerceIn(1, 3)
       prefs[Keys.AUTO_CHECK_UPDATES] = next.autoCheckUpdates
     }
   }
@@ -235,10 +246,25 @@ class GamePreferencesRepository(private val context: Context) {
     return isNewRecord
   }
 
+  suspend fun recordTerritoryResult(won: Boolean, dominance: Int): Boolean {
+    var isNewRecord = false
+    context.gameDataStore.edit { prefs ->
+      if (won) {
+        prefs[Keys.TERRITORY_WINS] = (prefs[Keys.TERRITORY_WINS] ?: 0) + 1
+      }
+      val prev = prefs[Keys.TERRITORY_BEST_DOM] ?: 0
+      if (dominance > prev) {
+        prefs[Keys.TERRITORY_BEST_DOM] = dominance
+        isNewRecord = true
+      }
+    }
+    return isNewRecord
+  }
+
   suspend fun clearAllStats() {
     context.gameDataStore.edit { prefs ->
       for (mode in GameMode.entries) {
-        if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL) continue
+        if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY) continue
         for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
           val key = statKey(mode, diff)
           prefs.remove(Keys.playedKey(key))
@@ -248,6 +274,8 @@ class GamePreferencesRepository(private val context: Context) {
       }
       prefs.remove(Keys.BEST_WAVE)
       prefs.remove(Keys.BEST_DUEL_SCORE)
+      prefs.remove(Keys.TERRITORY_WINS)
+      prefs.remove(Keys.TERRITORY_BEST_DOM)
     }
   }
 

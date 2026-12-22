@@ -39,6 +39,9 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Hexagon
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Button
@@ -173,6 +176,9 @@ private fun modeIcon(mode: GameMode): ImageVector = when (mode) {
   GameMode.LIVES -> Icons.Outlined.FavoriteBorder
   GameMode.ENDLESS -> Icons.Outlined.AllInclusive
   GameMode.BOT_DUEL -> Icons.Rounded.SmartToy
+  GameMode.TERRITORY -> Icons.Rounded.Public
+  GameMode.HEX -> Icons.Rounded.Hexagon
+  GameMode.MULTI_MINE -> Icons.Rounded.Layers
 }
 
 @Composable
@@ -181,12 +187,14 @@ fun ModesDialog(
   currentDifficulty: Difficulty,
   currentCustom: CustomBoardConfig,
   currentBotDifficulty: BotDifficulty,
-  onStartMode: (GameMode, Difficulty, CustomBoardConfig, BotDifficulty) -> Unit,
+  currentTerritoryBotCount: Int,
+  onStartMode: (GameMode, Difficulty, CustomBoardConfig, BotDifficulty, Int) -> Unit,
   onDismiss: () -> Unit,
 ) {
   var selectedMode by remember { mutableStateOf(currentMode) }
   var selectedDiff by remember { mutableStateOf(currentDifficulty) }
   var selectedBotDiff by remember { mutableStateOf(currentBotDifficulty) }
+  var selectedTerritoryBots by remember { mutableIntStateOf(currentTerritoryBotCount.coerceIn(1, 3)) }
   var customRows by remember { mutableIntStateOf(currentCustom.rows) }
   var customCols by remember { mutableIntStateOf(currentCustom.cols) }
   val maxCustomMines = ((customRows * customCols) - 9).coerceAtLeast(1)
@@ -199,9 +207,15 @@ fun ModesDialog(
   ) {
     // Grouped mode sections for scalable readability across upcoming stages
     val modeGroups = listOf(
-      str(R.string.mode_group_classic_logic) to listOf(GameMode.CLASSIC, GameMode.NO_GUESS, GameMode.FOG),
+      str(R.string.mode_group_classic_logic) to listOf(
+        GameMode.CLASSIC,
+        GameMode.NO_GUESS,
+        GameMode.FOG,
+        GameMode.HEX,
+        GameMode.MULTI_MINE,
+      ),
       str(R.string.mode_group_challenge) to listOf(GameMode.TIMED, GameMode.LIVES, GameMode.ENDLESS),
-      str(R.string.mode_group_versus) to listOf(GameMode.BOT_DUEL),
+      str(R.string.mode_group_versus) to listOf(GameMode.BOT_DUEL, GameMode.TERRITORY),
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       modeGroups.forEachIndexed { groupIdx, (groupTitle, items) ->
@@ -435,7 +449,7 @@ fun ModesDialog(
       }
     }
 
-    if (selectedMode == GameMode.BOT_DUEL) {
+    if (selectedMode == GameMode.BOT_DUEL || selectedMode == GameMode.TERRITORY) {
       SettingSectionLabel(str(R.string.duel_bot_difficulty))
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -453,12 +467,30 @@ fun ModesDialog(
       }
     }
 
+    if (selectedMode == GameMode.TERRITORY) {
+      SettingSectionLabel(str(R.string.territory_bot_count))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        listOf(1, 2, 3).forEach { count ->
+          ChoiceChipButton(
+            label = str(R.string.territory_bot_n, count),
+            selected = selectedTerritoryBots == count,
+            testTag = "territory_bots_$count",
+            onClick = { selectedTerritoryBots = count },
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+    }
+
     Spacer(Modifier.height(16.dp))
     Button(
       onClick = {
         val nextDiff = if (selectedMode == GameMode.ENDLESS) Difficulty.EASY else selectedDiff
         val nextCustom = CustomBoardConfig(customRows, customCols, safeMines).sanitized()
-        onStartMode(selectedMode, nextDiff, nextCustom, selectedBotDiff)
+        onStartMode(selectedMode, nextDiff, nextCustom, selectedBotDiff, selectedTerritoryBots)
       },
       modifier = Modifier
         .fillMaxWidth()
@@ -573,6 +605,8 @@ fun StatsDialog(
   stats: Map<String, ModeStats>,
   bestWave: Int,
   bestDuelScore: Int,
+  territoryWins: Int,
+  territoryBestDominance: Int,
   onRequestClear: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -580,7 +614,7 @@ fun StatsDialog(
     title = str(R.string.action_stats),
     onDismiss = onDismiss,
   ) {
-    if (stats.isEmpty() && bestWave == 0 && bestDuelScore == 0) {
+    if (stats.isEmpty() && bestWave == 0 && bestDuelScore == 0 && territoryBestDominance == 0 && territoryWins == 0) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -666,8 +700,40 @@ fun StatsDialog(
           )
         }
       }
+      if (territoryWins > 0 || territoryBestDominance > 0) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ShellSurface2)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text(
+              text = str(R.string.stats_territory_wins),
+              style = MaterialTheme.typography.titleSmall,
+              color = ShellAccent,
+            )
+            Text(
+              text = str(R.string.territory_stats_summary, territoryWins, territoryBestDominance),
+              style = MaterialTheme.typography.bodySmall,
+              color = ShellTextSecondary,
+            )
+          }
+          Text(
+            text = territoryBestDominance.toString(),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = ShellAccent,
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+      }
 
-      GameMode.entries.filter { it != GameMode.ENDLESS && it != GameMode.BOT_DUEL }.forEach { mode ->
+      GameMode.entries.filter { it != GameMode.ENDLESS && it != GameMode.BOT_DUEL && it != GameMode.TERRITORY }.forEach { mode ->
         val modeEntries = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
           .mapNotNull { diff -> stats[GamePreferencesRepository.statKey(mode, diff)] }
         if (modeEntries.isNotEmpty()) {
@@ -1163,7 +1229,10 @@ fun ResultSummaryDialog(
           game.config.mines,
         )
         won -> str(R.string.status_victory_summary, game.elapsedSeconds)
-        else -> str(R.string.status_loss_summary, game.safeRevealedCount, game.config.totalSafeCells)
+        else -> {
+          val actualSafe = game.cells.count { !it.isMine }.takeIf { it > 0 } ?: game.config.totalSafeCells
+          str(R.string.status_loss_summary, game.safeRevealedCount, actualSafe)
+        }
       }
       Text(
         text = summary,

@@ -36,10 +36,23 @@ object MinesweeperEngine {
     requireNoGuess: Boolean,
     random: Random = Random.Default,
     maxAttempts: Int = 180,
+    topology: GridTopology = Square8Topology,
+    maxMinesPerCell: Int = 1,
   ): GeneratedBoard {
+    if (maxMinesPerCell > 1) {
+      val counts = placeMultiMines(config, safeIndex, maxMinesPerCell, random, topology)
+      val adj = computeWeightedAdjacents(config, counts, topology)
+      return GeneratedBoard(
+        cells = List(config.totalCells) { i ->
+          Cell(isMine = counts[i] > 0, mineCount = counts[i], adjacentMines = adj[i])
+        },
+        verifiedNoGuess = false,
+      )
+    }
+
     if (!requireNoGuess) {
-      val mines = placeMines(config, safeIndex, random)
-      val adj = computeAdjacents(config, mines)
+      val mines = placeMines(config, safeIndex, random, topology)
+      val adj = computeAdjacents(config, mines, topology)
       return GeneratedBoard(
         cells = buildCells(config.totalCells, mines, adj),
         verifiedNoGuess = false,
@@ -49,13 +62,13 @@ object MinesweeperEngine {
     var fallbackMines: BooleanArray? = null
     var fallbackAdj: IntArray? = null
     for (attempt in 0 until maxAttempts) {
-      val mines = placeMines(config, safeIndex, random)
-      val adj = computeAdjacents(config, mines)
+      val mines = placeMines(config, safeIndex, random, topology)
+      val adj = computeAdjacents(config, mines, topology)
       if (fallbackMines == null) {
         fallbackMines = mines
         fallbackAdj = adj
       }
-      if (MinesweeperSolver.isSolvableByLogic(config, mines, adj, safeIndex)) {
+      if (MinesweeperSolver.isSolvableByLogic(config, mines, adj, safeIndex, topology)) {
         return GeneratedBoard(
           cells = buildCells(config.totalCells, mines, adj),
           verifiedNoGuess = true,
@@ -69,25 +82,24 @@ object MinesweeperEngine {
     )
   }
 
-  private fun placeMines(config: BoardConfig, safeIndex: Int, random: Random): BooleanArray {
+  private fun placeMines(
+    config: BoardConfig,
+    safeIndex: Int,
+    random: Random,
+    topology: GridTopology = Square8Topology,
+  ): BooleanArray {
     val total = config.totalCells
     val mines = BooleanArray(total)
-    val safeRow = config.rowOf(safeIndex)
-    val safeCol = config.colOf(safeIndex)
-
     val safeZone = BooleanArray(total)
-    var excludedCount = 0
-    for (dr in -1..1) {
-      for (dc in -1..1) {
-        val nr = safeRow + dr
-        val nc = safeCol + dc
-        if (config.inBounds(nr, nc)) {
-          val idx = config.indexOf(nr, nc)
-          if (!safeZone[idx]) {
-            safeZone[idx] = true
-            excludedCount++
-          }
-        }
+    safeZone[safeIndex] = true
+    var excludedCount = 1
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, safeIndex, buf)
+    for (k in 0 until nCount) {
+      val idx = buf[k]
+      if (!safeZone[idx]) {
+        safeZone[idx] = true
+        excludedCount++
       }
     }
 
@@ -110,6 +122,66 @@ object MinesweeperEngine {
     return mines
   }
 
+  private fun placeMultiMines(
+    config: BoardConfig,
+    safeIndex: Int,
+    maxPerCell: Int,
+    random: Random,
+    topology: GridTopology,
+  ): IntArray {
+    val total = config.totalCells
+    val counts = IntArray(total)
+    val safeZone = BooleanArray(total)
+    safeZone[safeIndex] = true
+    var excludedCount = 1
+    val buf = IntArray(topology.maxNeighbors)
+    val nCount = topology.fillNeighbors(config, safeIndex, buf)
+    for (k in 0 until nCount) {
+      val idx = buf[k]
+      if (!safeZone[idx]) {
+        safeZone[idx] = true
+        excludedCount++
+      }
+    }
+
+    val cap = maxPerCell.coerceIn(2, 3)
+    val useFullSafeZone = (total - excludedCount) * cap >= config.mines
+    val candidates = ArrayList<Int>(total)
+    for (i in 0 until total) {
+      val excluded = if (useFullSafeZone) safeZone[i] else i == safeIndex
+      if (!excluded) candidates.add(i)
+    }
+    candidates.shuffle(random)
+
+    var remaining = config.mines.coerceAtMost(candidates.size * cap)
+    var ptr = 0
+    // First pass: plant a mix of 1, 2, and 3-mine stacks so multi-mine feels distinct immediately
+    while (remaining > 0 && ptr < candidates.size) {
+      val roll = random.nextFloat()
+      val desired = when {
+        cap >= 3 && roll < 0.20f -> 3
+        roll < 0.52f -> 2
+        else -> 1
+      }.coerceAtMost(remaining).coerceAtMost(cap)
+      counts[candidates[ptr++]] = desired
+      remaining -= desired
+    }
+    // Safety top-up if total mines exceeded single pass
+    while (remaining > 0) {
+      var progressed = false
+      for (idx in candidates) {
+        if (remaining <= 0) break
+        if (counts[idx] < cap) {
+          counts[idx]++
+          remaining--
+          progressed = true
+        }
+      }
+      if (!progressed) break
+    }
+    return counts
+  }
+
   internal fun computeAdjacents(
     config: BoardConfig,
     mines: BooleanArray,
@@ -126,6 +198,26 @@ object MinesweeperEngine {
         if (mines[buf[k]]) count++
       }
       adj[i] = count
+    }
+    return adj
+  }
+
+  internal fun computeWeightedAdjacents(
+    config: BoardConfig,
+    mineCounts: IntArray,
+    topology: GridTopology = Square8Topology,
+  ): IntArray {
+    val total = config.totalCells
+    val adj = IntArray(total)
+    val buf = IntArray(topology.maxNeighbors)
+    for (i in 0 until total) {
+      if (mineCounts[i] > 0) continue
+      val nCount = topology.fillNeighbors(config, i, buf)
+      var sum = 0
+      for (k in 0 until nCount) {
+        sum += mineCounts[buf[k]]
+      }
+      adj[i] = sum
     }
     return adj
   }
@@ -160,8 +252,10 @@ object MinesweeperEngine {
     for (k in 0 until nCount) {
       val n = buf[k]
       val c = cells[n]
-      if (c.mark == CellMark.FLAG || c.isDefused) {
-        flagOrDefusedCount++
+      if (c.isDefused) {
+        flagOrDefusedCount += c.effectiveMineCount
+      } else if (c.mark == CellMark.FLAG) {
+        flagOrDefusedCount += c.effectiveFlagCount
       } else if (!c.isRevealed) {
         targets.add(n)
       }
@@ -172,14 +266,15 @@ object MinesweeperEngine {
 
   /**
    * Smart Tap: when tapping a revealed number whose remaining unrevealed neighbors
-   * equal its unflagged mine count, flag all those obvious mines in one tap.
-   * Returns (updatedCells, totalFlagged, newlyFlaggedCount) or null if not applicable.
+   * unambiguously account for its unflagged mine count, flag them in one tap.
+   * For MULTI_MINE (maxMinesPerCell > 1), only flags when strictly guaranteed.
    */
   fun autoFlagObviousNeighbors(
     cells: List<Cell>,
     config: BoardConfig,
     centerIndex: Int,
     topology: GridTopology = Square8Topology,
+    maxMinesPerCell: Int = 1,
   ): Triple<List<Cell>, Int, Int>? {
     val center = cells.getOrNull(centerIndex) ?: return null
     if (!center.isRevealed || center.adjacentMines <= 0) return null
@@ -191,22 +286,31 @@ object MinesweeperEngine {
     for (k in 0 until nCount) {
       val n = buf[k]
       val c = cells[n]
-      if (c.mark == CellMark.FLAG || c.isDefused) {
-        flagOrDefusedCount++
+      if (c.isDefused) {
+        flagOrDefusedCount += c.effectiveMineCount
+      } else if (c.mark == CellMark.FLAG) {
+        flagOrDefusedCount += c.effectiveFlagCount
       } else if (!c.isRevealed) {
         unflaggedHidden.add(n)
       }
     }
     val remainingMines = center.adjacentMines - flagOrDefusedCount
-    if (remainingMines <= 0 || unflaggedHidden.size != remainingMines) return null
+    if (remainingMines <= 0 || unflaggedHidden.isEmpty()) return null
+
+    val flagEach = when {
+      maxMinesPerCell == 1 && unflaggedHidden.size == remainingMines -> 1
+      maxMinesPerCell > 1 && unflaggedHidden.size == 1 && remainingMines <= maxMinesPerCell -> remainingMines
+      maxMinesPerCell > 1 && remainingMines == unflaggedHidden.size * maxMinesPerCell -> maxMinesPerCell
+      else -> return null
+    }
 
     val mutable = cells.toMutableList()
     for (idx in unflaggedHidden) {
-      mutable[idx] = mutable[idx].copy(mark = CellMark.FLAG)
+      mutable[idx] = mutable[idx].copy(mark = CellMark.FLAG, flagCount = flagEach)
     }
     var totalFlags = 0
     for (c in mutable) {
-      if (c.mark == CellMark.FLAG) totalFlags++
+      totalFlags += c.effectiveFlagCount
     }
     return Triple(mutable, totalFlags, unflaggedHidden.size)
   }
@@ -273,23 +377,28 @@ object MinesweeperEngine {
     }
 
     var safeRevealed = 0
+    var actualSafeCells = 0
     var flagged = 0
     var defused = 0
     for (c in mutable) {
-      if (c.isRevealed && !c.isMine) safeRevealed++
-      if (c.mark == CellMark.FLAG) flagged++
-      if (c.isDefused) defused++
+      if (!c.isMine) {
+        actualSafeCells++
+        if (c.isRevealed) safeRevealed++
+      }
+      flagged += c.effectiveFlagCount
+      if (c.isDefused) defused += c.effectiveMineCount
     }
 
-    val won = !hitMine && safeRevealed >= config.totalSafeCells
+    val won = !hitMine && safeRevealed >= actualSafeCells
     if (won) {
-      // Auto-flag remaining unflagged mines on win, classic polish!
+      // Auto-flag remaining unflagged mines on win, preserving exact stack counts in MULTI_MINE
+      flagged = 0
       for (i in mutable.indices) {
         val c = mutable[i]
-        if (c.isMine && !c.isDefused && c.mark != CellMark.FLAG) {
-          mutable[i] = c.copy(mark = CellMark.FLAG)
-          flagged++
+        if (c.isMine && !c.isDefused && c.effectiveFlagCount != c.effectiveMineCount) {
+          mutable[i] = c.copy(mark = CellMark.FLAG, flagCount = c.effectiveMineCount)
         }
+        flagged += mutable[i].effectiveFlagCount
       }
     }
 
@@ -322,19 +431,30 @@ object MinesweeperEngine {
     cells: List<Cell>,
     index: Int,
     questionMarkEnabled: Boolean,
+    maxFlagsPerCell: Int = 1,
   ): Pair<List<Cell>, Int>? {
     val c = cells.getOrNull(index) ?: return null
     if (c.isRevealed || c.isDefused) return null
-    val nextMark = when (c.mark) {
-      CellMark.NONE -> CellMark.FLAG
-      CellMark.FLAG -> if (questionMarkEnabled) CellMark.QUESTION else CellMark.NONE
-      CellMark.QUESTION -> CellMark.NONE
+    val cap = maxFlagsPerCell.coerceIn(1, 3)
+    val (nextMark, nextFlagCount) = if (cap == 1) {
+      when (c.mark) {
+        CellMark.NONE -> CellMark.FLAG to 1
+        CellMark.FLAG -> if (questionMarkEnabled) CellMark.QUESTION to 0 else CellMark.NONE to 0
+        CellMark.QUESTION -> CellMark.NONE to 0
+      }
+    } else {
+      when {
+        c.mark == CellMark.NONE -> CellMark.FLAG to 1
+        c.mark == CellMark.FLAG && c.effectiveFlagCount < cap -> CellMark.FLAG to (c.effectiveFlagCount + 1)
+        c.mark == CellMark.FLAG -> if (questionMarkEnabled) CellMark.QUESTION to 0 else CellMark.NONE to 0
+        else -> CellMark.NONE to 0
+      }
     }
     val mutable = cells.toMutableList()
-    mutable[index] = c.copy(mark = nextMark)
+    mutable[index] = c.copy(mark = nextMark, flagCount = nextFlagCount)
     var flagged = 0
     for (cell in mutable) {
-      if (cell.mark == CellMark.FLAG) flagged++
+      flagged += cell.effectiveFlagCount
     }
     return mutable to flagged
   }

@@ -39,9 +39,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.game.engine.Hex6Topology
 import com.example.game.engine.MinesweeperEngine
+import com.example.game.engine.Square8Topology
+import com.example.game.model.BuildingType
+import com.example.game.model.FactionIds
 import com.example.game.model.GameMode
 import com.example.game.model.GameState
+import com.example.game.model.TerritoryState
 import com.example.game.texture.BoardTextureSpec
 import com.example.ui.theme.ShellAccent
 import com.example.ui.theme.ShellWarning
@@ -85,6 +90,7 @@ fun MinesweeperBoardView(
   onLongPressCell: (Int) -> Unit,
   onPressingChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  territoryState: TerritoryState? = null,
 ) {
   val viewConfig = LocalViewConfiguration.current
   val density = LocalDensity.current
@@ -133,24 +139,30 @@ fun MinesweeperBoardView(
     val containerH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
     val cols = state.config.cols
     val rows = state.config.rows
+    val isHex = state.mode == GameMode.HEX
+    val topology = if (isHex) Hex6Topology else Square8Topology
 
     // Base cell size fits whole board inside container, with minimum readable floor for wide Expert boards
-    val fitTile = min(containerW / cols, containerH / rows)
     val minReadablePx = with(density) { 20.dp.toPx() }
-    val baseTilePx = max(fitTile, minReadablePx)
+    val baseTilePx = if (isHex) {
+      HexLayout.fitHexWidth(containerW, containerH, rows, cols, minReadablePx)
+    } else {
+      val fitTile = min(containerW / cols, containerH / rows)
+      max(fitTile, minReadablePx)
+    }
     val maxScale = max(3.2f, with(density) { 64.dp.toPx() } / baseTilePx)
 
     fun clampOffsets(rawX: Float, rawY: Float, s: Float): Offset {
-      val bw = cols * baseTilePx * s
-      val bh = rows * baseTilePx * s
+      val bw = if (isHex) HexLayout.totalWidth(cols, baseTilePx * s) else cols * baseTilePx * s
+      val bh = if (isHex) HexLayout.totalHeight(rows, baseTilePx * s) else rows * baseTilePx * s
       val maxX = max(0f, (bw - containerW) * 0.5f)
       val maxY = max(0f, (bh - containerH) * 0.5f)
       return Offset(rawX.coerceIn(-maxX, maxX), rawY.coerceIn(-maxY, maxY))
     }
 
     fun boardTopLeft(s: Float, ox: Float, oy: Float): Offset {
-      val bw = cols * baseTilePx * s
-      val bh = rows * baseTilePx * s
+      val bw = if (isHex) HexLayout.totalWidth(cols, baseTilePx * s) else cols * baseTilePx * s
+      val bh = if (isHex) HexLayout.totalHeight(rows, baseTilePx * s) else rows * baseTilePx * s
       return Offset(
         x = (containerW - bw) * 0.5f + ox,
         y = (containerH - bh) * 0.5f + oy,
@@ -160,13 +172,17 @@ fun MinesweeperBoardView(
     fun hitTest(pos: Offset): Int {
       val origin = boardTopLeft(viewport.scale, viewport.offsetX, viewport.offsetY)
       val effTile = baseTilePx * viewport.scale
-      val col = floor((pos.x - origin.x) / effTile).toInt()
-      val row = floor((pos.y - origin.y) / effTile).toInt()
-      return if (state.config.inBounds(row, col)) state.config.indexOf(row, col) else -1
+      return if (isHex) {
+        HexLayout.hitTest(pos, origin, effTile, rows, cols)
+      } else {
+        val col = floor((pos.x - origin.x) / effTile).toInt()
+        val row = floor((pos.y - origin.y) / effTile).toInt()
+        if (state.config.inBounds(row, col)) state.config.indexOf(row, col) else -1
+      }
     }
 
     // Clamp offsets when viewport changes via zoom buttons
-    LaunchedEffect(viewport.scale, containerW, containerH, cols, rows) {
+    LaunchedEffect(viewport.scale, containerW, containerH, cols, rows, isHex) {
       val clamped = clampOffsets(viewport.offsetX, viewport.offsetY, viewport.scale.coerceIn(1f, maxScale))
       viewport.offsetX = clamped.x
       viewport.offsetY = clamped.y
@@ -193,7 +209,7 @@ fun MinesweeperBoardView(
                 latestOnPressingChanged(true)
                 val cell = snapshotDown.cells.getOrNull(idxAtDown)
                 if (cell != null && cell.isRevealed && cell.adjacentMines > 0) {
-                  chordHighlight = MinesweeperEngine.neighborIndices(snapshotDown.config, idxAtDown)
+                  chordHighlight = MinesweeperEngine.neighborIndices(snapshotDown.config, idxAtDown, topology)
                     .filter { !snapshotDown.cells[it].isRevealed && snapshotDown.cells[it].mark == com.example.game.model.CellMark.NONE }
                     .toSet()
                 }
@@ -293,26 +309,69 @@ fun MinesweeperBoardView(
       val endRow = min(rows - 1, floor((size.height - origin.y) / effTile).toInt() + 1)
 
       val hint = state.hint
-      for (r in startRow..endRow) {
-        val y = origin.y + r * effTile
-        for (c in startCol..endCol) {
-          val idx = r * cols + c
-          val cell = state.cells[idx]
-          val x = origin.x + c * effTile
-          drawMinesweeperTile(
-            cell = cell,
-            row = r,
-            col = c,
-            topLeft = Offset(x, y),
-            tileSize = effTile,
-            texture = texture,
-            isPressed = idx == pressedIndex,
-            isChordHighlight = idx in chordHighlight,
-            isFogged = fogMask != null && !fogMask[idx],
-            hintKind = if (hint != null && hint.index == idx) hint.kind else null,
-            numberPaint = numberPaint,
-            numberTypeface = numberTypeface,
-          )
+      if (isHex) {
+        for (r in 0 until rows) {
+          for (c in 0 until cols) {
+            val idx = r * cols + c
+            val center = HexLayout.centerOf(origin, effTile, r, c)
+            val rad = HexLayout.radiusForWidth(effTile)
+            if (center.x + rad < 0f || center.x - rad > size.width || center.y + rad < 0f || center.y - rad > size.height) {
+              continue
+            }
+            drawHexTile(
+              cell = state.cells[idx],
+              center = center,
+              hexWidth = effTile,
+              texture = texture,
+              isPressed = idx == pressedIndex,
+              isChordHighlight = idx in chordHighlight,
+              hintKind = if (hint != null && hint.index == idx) hint.kind else null,
+              numberPaint = numberPaint,
+              numberTypeface = numberTypeface,
+            )
+          }
+        }
+      } else {
+        for (r in startRow..endRow) {
+          val y = origin.y + r * effTile
+          for (c in startCol..endCol) {
+            val idx = r * cols + c
+            val cell = state.cells[idx]
+            val x = origin.x + c * effTile
+            val tOverlay = if (territoryState != null && idx < territoryState.owners.size) {
+              val ownerId = territoryState.owners[idx]
+              val sameOwner = { rr: Int, cc: Int ->
+                if (state.config.inBounds(rr, cc)) {
+                  territoryState.owners[rr * cols + cc] == ownerId
+                } else false
+              }
+              TerritoryTileOverlay(
+                ownerId = ownerId,
+                building = territoryState.buildings.getOrElse(idx) { BuildingType.NONE },
+                isCrater = territoryState.craters.getOrElse(idx) { false },
+                isRadarMarked = idx in territoryState.radarMarks,
+                borderTop = ownerId != FactionIds.NEUTRAL && !sameOwner(r - 1, c),
+                borderBottom = ownerId != FactionIds.NEUTRAL && !sameOwner(r + 1, c),
+                borderLeft = ownerId != FactionIds.NEUTRAL && !sameOwner(r, c - 1),
+                borderRight = ownerId != FactionIds.NEUTRAL && !sameOwner(r, c + 1),
+              )
+            } else null
+            drawMinesweeperTile(
+              cell = cell,
+              row = r,
+              col = c,
+              topLeft = Offset(x, y),
+              tileSize = effTile,
+              texture = texture,
+              isPressed = idx == pressedIndex,
+              isChordHighlight = idx in chordHighlight,
+              isFogged = fogMask != null && !fogMask[idx],
+              hintKind = if (hint != null && hint.index == idx) hint.kind else null,
+              numberPaint = numberPaint,
+              numberTypeface = numberTypeface,
+              territory = tOverlay,
+            )
+          }
         }
       }
 
@@ -320,8 +379,13 @@ fun MinesweeperBoardView(
       if (pressedIndex in state.cells.indices && holdProgress > 0f) {
         val hr = state.config.rowOf(pressedIndex)
         val hc = state.config.colOf(pressedIndex)
-        val cx = origin.x + (hc + 0.5f) * effTile
-        val cy = origin.y + (hr + 0.5f) * effTile
+        val holdCenter = if (isHex) {
+          HexLayout.centerOf(origin, effTile, hr, hc)
+        } else {
+          Offset(origin.x + (hc + 0.5f) * effTile, origin.y + (hr + 0.5f) * effTile)
+        }
+        val cx = holdCenter.x
+        val cy = holdCenter.y
         val radius = effTile * 0.62f
         val ringStroke = (effTile * 0.12f).coerceIn(3.5f, 7.5f)
         val ringColor = if (latestTapToFlag) ringRevealColor else ringFlagColor

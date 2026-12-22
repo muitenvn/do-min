@@ -8,6 +8,9 @@ enum class GameMode {
   LIVES,
   ENDLESS,
   BOT_DUEL,
+  TERRITORY,
+  HEX,
+  MULTI_MINE,
 }
 
 enum class Difficulty {
@@ -89,13 +92,22 @@ data class BoardConfig(
 
 data class Cell(
   val isMine: Boolean = false,
+  val mineCount: Int = if (isMine) 1 else 0,
   val adjacentMines: Int = 0,
   val isRevealed: Boolean = false,
   val mark: CellMark = CellMark.NONE,
+  val flagCount: Int = 0,
   val isExploded: Boolean = false,
   val isDefused: Boolean = false,
   val isWrongFlag: Boolean = false,
-)
+) {
+  val effectiveMineCount: Int get() = if (mineCount > 0) mineCount else if (isMine) 1 else 0
+  val effectiveFlagCount: Int get() = when {
+    flagCount > 0 -> flagCount
+    mark == CellMark.FLAG -> 1
+    else -> 0
+  }
+}
 
 data class GameState(
   val mode: GameMode = GameMode.CLASSIC,
@@ -127,6 +139,10 @@ sealed class StatusEvent {
   data class HintFound(val kind: HintKind) : StatusEvent()
   data class AutoFlagged(val count: Int) : StatusEvent()
   data object ShieldHit : StatusEvent()
+  data class TerritoryCollapse(val factionId: Int, val lostTiles: Int, val lostBuildings: Int) : StatusEvent()
+  data object TerritoryNotEnoughRes : StatusEvent()
+  data object TerritoryClusterRisk : StatusEvent()
+  data object TerritoryRadarFound : StatusEvent()
 }
 
 object BoardPresetProvider {
@@ -187,6 +203,24 @@ object BoardPresetProvider {
         Difficulty.MEDIUM -> BoardConfig(rows = 12, cols = 12, mines = 22, timeLimitSeconds = 120)
         Difficulty.HARD -> BoardConfig(rows = 14, cols = 14, mines = 34, timeLimitSeconds = 150)
         Difficulty.CUSTOM -> BoardConfig(rows = 12, cols = 12, mines = 22, timeLimitSeconds = 120)
+      }
+      GameMode.TERRITORY -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 14, cols = 14, mines = 24, timeLimitSeconds = 180)
+        Difficulty.MEDIUM -> BoardConfig(rows = 16, cols = 16, mines = 36, timeLimitSeconds = 210)
+        Difficulty.HARD -> BoardConfig(rows = 18, cols = 18, mines = 48, timeLimitSeconds = 240)
+        Difficulty.CUSTOM -> BoardConfig(rows = 16, cols = 16, mines = 36, timeLimitSeconds = 210)
+      }
+      GameMode.HEX -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 9, cols = 9, mines = 12)
+        Difficulty.MEDIUM -> BoardConfig(rows = 12, cols = 12, mines = 24)
+        Difficulty.HARD -> BoardConfig(rows = 15, cols = 13, mines = 38)
+        Difficulty.CUSTOM -> BoardConfig(rows = 10, cols = 10, mines = 18)
+      }
+      GameMode.MULTI_MINE -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 8, cols = 8, mines = 18)
+        Difficulty.MEDIUM -> BoardConfig(rows = 10, cols = 10, mines = 34)
+        Difficulty.HARD -> BoardConfig(rows = 12, cols = 12, mines = 54)
+        Difficulty.CUSTOM -> BoardConfig(rows = 9, cols = 9, mines = 26)
       }
       GameMode.ENDLESS -> error("Handled above")
     }

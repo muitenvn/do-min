@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.example.R
 import com.example.game.engine.BotDifficulty
+import com.example.game.model.BuildingType
 import com.example.game.model.Difficulty
 import com.example.game.model.GameMode
 import java.util.Locale
@@ -56,6 +57,9 @@ fun GameMode.titleRes(): Int = when (this) {
   GameMode.LIVES -> R.string.mode_lives_title
   GameMode.ENDLESS -> R.string.mode_endless_title
   GameMode.BOT_DUEL -> R.string.mode_bot_duel_title
+  GameMode.TERRITORY -> R.string.mode_territory_title
+  GameMode.HEX -> R.string.mode_hex_title
+  GameMode.MULTI_MINE -> R.string.mode_multi_mine_title
 }
 
 fun GameMode.descRes(): Int = when (this) {
@@ -66,6 +70,9 @@ fun GameMode.descRes(): Int = when (this) {
   GameMode.LIVES -> R.string.mode_lives_desc
   GameMode.ENDLESS -> R.string.mode_endless_desc
   GameMode.BOT_DUEL -> R.string.mode_bot_duel_desc
+  GameMode.TERRITORY -> R.string.mode_territory_desc
+  GameMode.HEX -> R.string.mode_hex_desc
+  GameMode.MULTI_MINE -> R.string.mode_multi_mine_desc
 }
 
 fun Difficulty.titleRes(): Int = when (this) {
@@ -79,4 +86,11 @@ fun BotDifficulty.titleRes(): Int = when (this) {
   BotDifficulty.EASY -> R.string.diff_easy
   BotDifficulty.MEDIUM -> R.string.diff_medium
   BotDifficulty.HARD -> R.string.diff_hard
+}
+
+fun BuildingType.titleRes(): Int = when (this) {
+  BuildingType.NONE -> R.string.territory_tool_expand
+  BuildingType.HOUSE -> R.string.territory_bld_house
+  BuildingType.INDUSTRY -> R.string.territory_bld_industry
+  BuildingType.FACTORY -> R.string.territory_bld_factory
 }

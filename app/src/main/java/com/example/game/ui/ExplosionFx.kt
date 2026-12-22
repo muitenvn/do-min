@@ -127,6 +127,7 @@ fun ExplosionOverlay(
   boardOrigin: Offset,
   tileSizePx: Float,
   modifier: Modifier = Modifier,
+  isHex: Boolean = false,
 ) {
   if (fxLevel == ExplosionFxLevel.OFF) return
 
@@ -155,8 +156,16 @@ fun ExplosionOverlay(
 
     val burstsToPlay = if (isFull) event.bursts else event.bursts.take(3)
     for (burst in burstsToPlay) {
-      val cx = boardOrigin.x + (burst.col + 0.5f) * tileSizePx
-      val cy = boardOrigin.y + (burst.row + 0.5f) * tileSizePx
+      val center = if (isHex) {
+        HexLayout.centerOf(boardOrigin, tileSizePx, burst.row, burst.col)
+      } else {
+        Offset(
+          boardOrigin.x + (burst.col + 0.5f) * tileSizePx,
+          boardOrigin.y + (burst.row + 0.5f) * tileSizePx,
+        )
+      }
+      val cx = center.x
+      val cy = center.y
       val power = burst.intensity.coerceIn(0.4f, 1.8f)
 
       val ringColor = when (burst.kind) {

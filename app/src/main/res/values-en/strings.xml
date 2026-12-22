@@ -59,7 +59,15 @@
     <string name="mode_group_versus">Bot Versus</string>
     <string name="mode_bot_duel_title">Bot Duel</string>
     <string name="mode_bot_duel_desc">Identical seeded boards. Race a live ticking score against a bot before time runs out.</string>
-    <string name="mode_roadmap_note">Upcoming modes (Territory, Hex, Multi-Mine, Rule-Bending, Seismic, Mine Delve) unlock stage by stage.</string>
+    <string name="mode_territory_title">Territory</string>
+    <string name="mode_territory_desc">Real-time shared map vs 1–3 bots. Claim land, build structures, and avoid cluster collapses.</string>
+    <string name="mode_hex_title">Hex Grid</string>
+    <string name="mode_hex_desc">Honeycomb layout where every interior tile has exactly 6 neighbors.</string>
+    <string name="mode_multi_mine_title">Multi-Mine</string>
+    <string name="mode_multi_mine_desc">Tiles can hold 1–3 stacked mines. Long-press cycles 1 → 2 → 3 flags.</string>
+    <string name="badge_hex_mode">Hex • 6 neighbors</string>
+    <string name="badge_multi_mine_mode">Multi-Mine • 1–3 per tile</string>
+    <string name="mode_roadmap_note">Upcoming modes (Rule-Bending, Seismic, Mine Delve) unlock stage by stage.</string>
     <string name="duel_bot_difficulty">Bot difficulty</string>
     <string name="duel_you">You</string>
     <string name="duel_bot">Bot</string>
@@ -73,6 +81,29 @@
     <string name="duel_result_draw">Draw!</string>
     <string name="duel_best_score_label">Best Bot Duel score: %1$d</string>
     <string name="stats_best_duel_score">Best score</string>
+    <string name="territory_bot_count">Bot opponents</string>
+    <string name="territory_bot_n">%1$d Bots</string>
+    <string name="territory_tool_expand">Expand</string>
+    <string name="territory_bld_house">House</string>
+    <string name="territory_bld_industry">Industry</string>
+    <string name="territory_bld_factory">Factory</string>
+    <string name="territory_bld_house_hint">+Income</string>
+    <string name="territory_bld_industry_hint">Cluster×</string>
+    <string name="territory_bld_factory_hint">Radar+Pts</string>
+    <string name="territory_faction_you">You</string>
+    <string name="territory_faction_bot">Bot %1$d</string>
+    <string name="territory_resources">Res: %1$d (+%2$.1f/s)</string>
+    <string name="territory_build_hint">Tap your land to build %1$s (%2$d res)</string>
+    <string name="territory_collapse_you">Your cluster collapsed: -%1$d tiles, -%2$d bldgs!</string>
+    <string name="territory_collapse_bot">Bot %1$d collapsed: -%2$d tiles, -%3$d bldgs</string>
+    <string name="territory_not_enough_res">Not enough resources</string>
+    <string name="territory_cluster_risk">Warning: unflagged edge increases collapse risk!</string>
+    <string name="territory_radar_found">Factory Radar detected a nearby mine</string>
+    <string name="territory_result_win">You rule the map!</string>
+    <string name="territory_result_lose">Bot %1$d wins!</string>
+    <string name="territory_result_meta">%1$d tiles • %2$d bldgs • %3$d lost</string>
+    <string name="territory_stats_summary">%1$d wins • Best %2$d dom</string>
+    <string name="stats_territory_wins">Territory</string>
 
     <!-- Difficulties -->
     <string name="diff_easy">Easy</string>

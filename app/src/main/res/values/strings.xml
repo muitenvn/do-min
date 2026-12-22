@@ -59,7 +59,15 @@
     <string name="mode_group_versus">Đối kháng Bot</string>
     <string name="mode_bot_duel_title">Đấu Bot</string>
     <string name="mode_bot_duel_desc">Hai bảng giống hệt nhau, đua điểm tăng dần liên tục trong thời gian giới hạn.</string>
-    <string name="mode_roadmap_note">Các chế độ tiếp theo (Chiếm Lãnh Thổ, Lục giác, Đa mìn, Luật bẻ cong, Địa chấn, Hầm mỏ) sẽ mở dần theo từng giai đoạn.</string>
+    <string name="mode_territory_title">Chiếm Lãnh Thổ</string>
+    <string name="mode_territory_desc">Bản đồ lớn thời gian thực với 1–3 Bot. Mở đất, xây công trình, chạm mìn sụp cả cụm.</string>
+    <string name="mode_hex_title">Tổ ong lục giác</string>
+    <string name="mode_hex_desc">Mỗi ô chỉ có 6 ô kề nhau hình tổ ong, mở ra hướng suy luận hoàn toàn mới.</string>
+    <string name="mode_multi_mine_title">Đa mìn</string>
+    <string name="mode_multi_mine_desc">Một ô có thể giấu 1–3 quả mìn. Giữ lâu để xoay vòng 1 → 2 → 3 cờ.</string>
+    <string name="badge_hex_mode">Tổ ong • 6 ô kề</string>
+    <string name="badge_multi_mine_mode">Đa mìn • 1–3 mìn/ô</string>
+    <string name="mode_roadmap_note">Các chế độ tiếp theo (Luật bẻ cong, Địa chấn, Hầm mỏ) sẽ mở dần theo từng giai đoạn.</string>
     <string name="duel_bot_difficulty">Độ khó Bot</string>
     <string name="duel_you">Bạn</string>
     <string name="duel_bot">Bot</string>
@@ -73,6 +81,29 @@
     <string name="duel_result_draw">Hoà điểm!</string>
     <string name="duel_best_score_label">Điểm Đấu Bot cao nhất: %1$d</string>
     <string name="stats_best_duel_score">Điểm cao nhất</string>
+    <string name="territory_bot_count">Số Bot đối thủ</string>
+    <string name="territory_bot_n">%1$d Bot</string>
+    <string name="territory_tool_expand">Mở đất</string>
+    <string name="territory_bld_house">Nhà ở</string>
+    <string name="territory_bld_industry">Công nghiệp</string>
+    <string name="territory_bld_factory">Nhà máy</string>
+    <string name="territory_bld_house_hint">+TN nền</string>
+    <string name="territory_bld_industry_hint">Nhân cụm</string>
+    <string name="territory_bld_factory_hint">Radar+ĐThị</string>
+    <string name="territory_faction_you">Bạn</string>
+    <string name="territory_faction_bot">Bot %1$d</string>
+    <string name="territory_resources">Tài nguyên: %1$d (+%2$.1f/s)</string>
+    <string name="territory_build_hint">Chạm ô đất của bạn để xây %1$s (%2$d TN)</string>
+    <string name="territory_collapse_you">Cụm của bạn sụp đổ: -%1$d ô, -%2$d công trình!</string>
+    <string name="territory_collapse_bot">Bot %1$d sụp cụm: -%2$d ô, -%3$d công trình</string>
+    <string name="territory_not_enough_res">Chưa đủ tài nguyên để xây</string>
+    <string name="territory_cluster_risk">Cảnh báo: rìa cụm chưa cắm cờ, dễ sụp đổ!</string>
+    <string name="territory_radar_found">Radar Nhà máy phát hiện 1 mìn lân cận</string>
+    <string name="territory_result_win">Bạn thống trị bản đồ!</string>
+    <string name="territory_result_lose">Bot %1$d chiến thắng!</string>
+    <string name="territory_result_meta">%1$d ô • %2$d CT • %3$d sụp</string>
+    <string name="territory_stats_summary">%1$d thắng • Kỷ lục %2$d điểm</string>
+    <string name="stats_territory_wins">Chiếm Lãnh Thổ</string>
 
     <!-- Difficulties -->
     <string name="diff_easy">Dễ</string>
