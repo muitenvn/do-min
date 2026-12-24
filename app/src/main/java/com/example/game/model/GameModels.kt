@@ -217,10 +217,10 @@ object BoardPresetProvider {
         Difficulty.CUSTOM -> BoardConfig(rows = 12, cols = 12, mines = 22, timeLimitSeconds = 120)
       }
       GameMode.TERRITORY -> when (difficulty) {
-        Difficulty.EASY -> BoardConfig(rows = 14, cols = 14, mines = 24, timeLimitSeconds = 180)
-        Difficulty.MEDIUM -> BoardConfig(rows = 16, cols = 16, mines = 36, timeLimitSeconds = 210)
-        Difficulty.HARD -> BoardConfig(rows = 18, cols = 18, mines = 48, timeLimitSeconds = 240)
-        Difficulty.CUSTOM -> BoardConfig(rows = 16, cols = 16, mines = 36, timeLimitSeconds = 210)
+        Difficulty.EASY -> BoardConfig(rows = 14, cols = 14, mines = 32, timeLimitSeconds = 180)
+        Difficulty.MEDIUM -> BoardConfig(rows = 16, cols = 16, mines = 46, timeLimitSeconds = 210)
+        Difficulty.HARD -> BoardConfig(rows = 18, cols = 18, mines = 64, timeLimitSeconds = 240)
+        Difficulty.CUSTOM -> BoardConfig(rows = 16, cols = 16, mines = 46, timeLimitSeconds = 210)
       }
       GameMode.HEX -> when (difficulty) {
         Difficulty.EASY -> BoardConfig(rows = 9, cols = 9, mines = 12)

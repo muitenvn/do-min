@@ -143,7 +143,7 @@
     <string name="territory_guide_cd">Hướng dẫn luật Chiếm Lãnh Thổ</string>
     <string name="territory_guide_title">Cách chơi Chiếm Lãnh Thổ</string>
     <string name="territory_guide_numbers_title">1. Số trên ô (1–8)</string>
-    <string name="territory_guide_numbers_desc">Cho biết có bao nhiêu quả mìn ẩn ở 8 ô xung quanh. Hãy mở dần từ biên đất màu xanh của bạn.</string>
+    <string name="territory_guide_numbers_desc">Cho biết số mìn ẩn trong 8 ô xung quanh. Ô có chấm xanh lá là chắc chắn an toàn để mở tiếp (mỗi lượt mở tối đa 10 ô nên không ai nuốt trọn bản đồ trong 1 giây).</string>
     <string name="territory_guide_flags_title">2. Lá cờ dùng để làm gì?</string>
     <string name="territory_guide_flags_desc">Nhấn giữ (hoặc bật chế độ cờ) để khoá ô nghi là mìn, tránh bấm nhầm sập cụm. Cờ KHÔNG phá bom và Bot KHÔNG nhìn thấy cờ của bạn. Cuối trận, mỗi lá cờ cắm đúng mìn được cộng thêm +2 điểm thống trị.</string>
     <string name="territory_guide_crater_title">3. Hố bom &amp; viền vàng đổi số</string>

@@ -352,4 +352,57 @@ class TerritoryEngineTest {
     assertEquals(0, scored[1].flagBonus)
     assertEquals(12, scored[1].displayDominance)
   }
+
+  @Test
+  fun bfsCapLimitsSingleMoveExpansionFairly() {
+    val config = BoardConfig(rows = 8, cols = 8, mines = 0)
+    val cells = MutableList(64) { Cell(isMine = false, adjacentMines = 0) }
+    val owners = MutableList(64) { FactionIds.NEUTRAL }
+    val buildings = MutableList(64) { BuildingType.NONE }
+    val craters = MutableList(64) { false }
+
+    val result = TerritoryEngine.revealForFaction(
+      cells = cells,
+      owners = owners,
+      buildings = buildings,
+      craters = craters,
+      radarMarks = emptySet(),
+      config = config,
+      targetIndex = 0,
+      factionId = FactionIds.BOT_1,
+      maxClaimPerReveal = TerritoryEngine.MAX_FLOOD_CLAIM_PER_MOVE,
+    )
+    assertTrue(result.didChange)
+    assertEquals(TerritoryEngine.MAX_FLOOD_CLAIM_PER_MOVE, result.claimedCount)
+    assertEquals(TerritoryEngine.MAX_FLOOD_CLAIM_PER_MOVE, result.owners.count { it == FactionIds.BOT_1 })
+  }
+
+  @Test
+  fun initialMatchProvidesGuaranteedPlayerOpeningAcrossSeeds() {
+    val config = BoardConfig(rows = 14, cols = 14, mines = 32, timeLimitSeconds = 180)
+    for (seed in listOf(1L, 42L, 99L, 777L)) {
+      val (cells, state) = TerritoryEngine.createInitialMatch(
+        config = config,
+        botCount = 3,
+        botDifficulty = BotDifficulty.MEDIUM,
+        seed = seed,
+      )
+      val hint = TerritoryEngine.findPlayerFrontierHint(cells, state.owners, config)
+      assertNotNull("Seed $seed should give player a guaranteed opening move", hint)
+    }
+  }
+
+  @Test
+  fun frontierHintRecognizesUnexpandedZeroTileAsSafe() {
+    val config = BoardConfig(rows = 4, cols = 4, mines = 0)
+    val cells = MutableList(16) { Cell(isMine = false, adjacentMines = 0) }
+    val owners = MutableList(16) { FactionIds.NEUTRAL }
+    cells[0] = cells[0].copy(isRevealed = true)
+    owners[0] = FactionIds.PLAYER
+
+    val hint = TerritoryEngine.findPlayerFrontierHint(cells, owners, config)
+    assertNotNull(hint)
+    assertEquals(com.example.game.model.HintKind.SAFE, hint!!.kind)
+    assertTrue(hint.index in setOf(1, 4, 5))
+  }
 }

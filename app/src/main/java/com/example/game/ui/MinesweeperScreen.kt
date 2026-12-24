@@ -183,6 +183,10 @@ fun MinesweeperScreen(
             } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
               TerritoryHudBar(
                 territory = uiState.territoryState,
+                tapToFlag = uiState.settings.tapToFlag,
+                hintEnabled = hintEnabled,
+                onToggleFlagMode = viewModel::toggleGestureScheme,
+                onHint = viewModel::requestHint,
                 onOpenGuide = { viewModel.openDialog(ActiveDialog.TERRITORY_GUIDE) },
               )
             } else if (g.mode == GameMode.DELVE && uiState.delveState != null) {
@@ -268,6 +272,10 @@ fun MinesweeperScreen(
           } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
             TerritoryHudBar(
               territory = uiState.territoryState,
+              tapToFlag = uiState.settings.tapToFlag,
+              hintEnabled = hintEnabled,
+              onToggleFlagMode = viewModel::toggleGestureScheme,
+              onHint = viewModel::requestHint,
               onOpenGuide = { viewModel.openDialog(ActiveDialog.TERRITORY_GUIDE) },
             )
           } else if (g.mode == GameMode.DELVE && uiState.delveState != null) {

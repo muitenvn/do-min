@@ -44,6 +44,7 @@ object TerritoryEngine {
 
   const val RADAR_INTERVAL_MS = 8000L
   const val FLAG_BONUS_PER_MINE = 2
+  const val MAX_FLOOD_CLAIM_PER_MOVE = 10
   private const val BASE_OWNED_RESOURCE_RATE = 0.16
   private const val BASE_OWNED_DOMINANCE_RATE = 0.22
   private const val HOUSE_RESOURCE_RATE = 1.8
@@ -82,7 +83,6 @@ object TerritoryEngine {
     seed: Long,
   ): Pair<List<Cell>, TerritoryState> {
     val safeBots = botCount.coerceIn(1, 3)
-    val rng = Random(seed)
     val total = config.totalCells
     val factionIds = (0..safeBots).toList()
 
@@ -102,43 +102,99 @@ object TerritoryEngine {
       }
     }
 
-    val candidates = ArrayList<Int>(total)
+    val candidatePool = ArrayList<Int>(total)
     for (i in 0 until total) {
-      if (!safeZone[i]) candidates.add(i)
+      if (!safeZone[i]) candidatePool.add(i)
     }
-    candidates.shuffle(rng)
-    val mines = BooleanArray(total)
-    val targetMines = min(config.mines, candidates.size)
-    for (i in 0 until targetMines) {
-      mines[candidates[i]] = true
-    }
+    val targetMines = min(config.mines, candidatePool.size)
 
-    val adj = MinesweeperEngine.computeAdjacents(config, mines, Square8Topology)
-    var cells = List(total) { i -> Cell(isMine = mines[i], adjacentMines = adj[i]) }
-    var owners = MutableList(total) { FactionIds.NEUTRAL }
-    val buildings = MutableList(total) { BuildingType.NONE }
-    val craters = MutableList(total) { false }
+    var bestCells: List<Cell>? = null
+    var bestOwners: List<Int>? = null
+    var bestScore = Int.MIN_VALUE
 
-    // Reveal each faction's safe starting 3x3 bastion so all sides launch immediately
-    for (fid in factionIds) {
-      val sIdx = spawnIndexFor(config, fid)
-      val sr = config.rowOf(sIdx)
-      val sc = config.colOf(sIdx)
-      val mutableCells = cells.toMutableList()
-      for (dr in -1..1) {
-        for (dc in -1..1) {
-          val nr = sr + dr
-          val nc = sc + dc
-          if (!config.inBounds(nr, nc)) continue
-          val idx = config.indexOf(nr, nc)
-          if (!mutableCells[idx].isMine && owners[idx] == FactionIds.NEUTRAL) {
-            mutableCells[idx] = mutableCells[idx].copy(isRevealed = true, mark = CellMark.NONE)
-            owners[idx] = fid
+    // Pick a fair, balanced layout where the player starts with real logical moves (no immediate blind guess)
+    // and no faction gets a massive unfair empty lake right off spawn.
+    val maxAttempts = 36
+    for (attempt in 0 until maxAttempts) {
+      val attemptRng = Random(seed + attempt * 7919L)
+      val shuffled = candidatePool.toMutableList()
+      shuffled.shuffle(attemptRng)
+      val mines = BooleanArray(total)
+      for (i in 0 until targetMines) {
+        mines[shuffled[i]] = true
+      }
+
+      val adj = MinesweeperEngine.computeAdjacents(config, mines, Square8Topology)
+      val trialCells = MutableList(total) { i -> Cell(isMine = mines[i], adjacentMines = adj[i]) }
+      val trialOwners = MutableList(total) { FactionIds.NEUTRAL }
+
+      // Reveal each faction's starting 3x3 bastion
+      for (fid in factionIds) {
+        val sIdx = spawnIndexFor(config, fid)
+        val sr = config.rowOf(sIdx)
+        val sc = config.colOf(sIdx)
+        for (dr in -1..1) {
+          for (dc in -1..1) {
+            val nr = sr + dr
+            val nc = sc + dc
+            if (!config.inBounds(nr, nc)) continue
+            val idx = config.indexOf(nr, nc)
+            if (!trialCells[idx].isMine && trialOwners[idx] == FactionIds.NEUTRAL) {
+              trialCells[idx] = trialCells[idx].copy(isRevealed = true, mark = CellMark.NONE)
+              trialOwners[idx] = fid
+            }
           }
         }
       }
-      cells = mutableCells
+
+      // Check logical playability and zero-tile fairness across corners
+      val playerHint = findPlayerFrontierHint(trialCells, trialOwners, config)
+      val buf = IntArray(Square8Topology.maxNeighbors)
+      var playerEdgeZeros = 0
+      var maxBotEdgeZeros = 0
+      var playerEdgeClues = 0
+      for (fid in factionIds) {
+        var edgeZeros = 0
+        for (i in 0 until total) {
+          if (trialOwners[i] != fid) continue
+          var touchesHidden = false
+          val nCount = Square8Topology.fillNeighbors(config, i, buf)
+          for (k in 0 until nCount) {
+            if (!trialCells[buf[k]].isRevealed) {
+              touchesHidden = true
+              break
+            }
+          }
+          if (!touchesHidden) continue
+          if (trialCells[i].adjacentMines == 0) edgeZeros++
+          else if (fid == FactionIds.PLAYER) playerEdgeClues++
+        }
+        if (fid == FactionIds.PLAYER) playerEdgeZeros = edgeZeros
+        else if (edgeZeros > maxBotEdgeZeros) maxBotEdgeZeros = edgeZeros
+      }
+
+      var score = 0
+      if (playerHint != null) score += 200
+      if (playerHint?.kind == HintKind.SAFE) score += 80
+      score += (playerEdgeClues.coerceAtMost(5)) * 12
+      score -= kotlin.math.abs(playerEdgeZeros - maxBotEdgeZeros) * 20
+      // Mildly prefer fewer giant open zero-corridors right at the spawn wall
+      score -= (playerEdgeZeros + maxBotEdgeZeros) * 4
+
+      if (score > bestScore) {
+        bestScore = score
+        bestCells = trialCells
+        bestOwners = trialOwners
+      }
+      if (playerHint?.kind == HintKind.SAFE && kotlin.math.abs(playerEdgeZeros - maxBotEdgeZeros) <= 1 && playerEdgeZeros <= 2) {
+        break
+      }
     }
+
+    val cells = bestCells!!
+    val owners = bestOwners!!
+    val buildings = MutableList(total) { BuildingType.NONE }
+    val craters = MutableList(total) { false }
 
     val baseFactions = factionIds.map { fid ->
       FactionState(
@@ -181,6 +237,7 @@ object TerritoryEngine {
     factionId: Int,
     random: Random = Random.Default,
     respectFlags: Boolean = true,
+    maxClaimPerReveal: Int = Int.MAX_VALUE,
   ): TerritoryRevealResult {
     if (targetIndex !in cells.indices) {
       return TerritoryRevealResult(cells, owners, buildings, craters, radarMarks, 0, false, emptyList(), 0, false)
@@ -309,34 +366,38 @@ object TerritoryEngine {
       )
     }
 
-    // Safe reveal + flood-fill claiming neutral tiles
+    // Safe reveal + fair BFS ripple flood-fill capped at maxClaimPerReveal so no single move swallows the whole map
     val buf = IntArray(Square8Topology.maxNeighbors)
-    val stack = IntArray(config.totalCells)
-    var top = 0
+    val queue = ArrayDeque<Int>()
     var claimed = 0
+    var revealedInMove = 0
+    val cap = maxClaimPerReveal.coerceAtLeast(1)
 
     mCells[targetIndex] = target.copy(isRevealed = true, mark = CellMark.NONE)
+    revealedInMove++
     if (mOwners[targetIndex] == FactionIds.NEUTRAL) {
       mOwners[targetIndex] = factionId
       mCraters[targetIndex] = false
       claimed++
     }
-    if (target.adjacentMines == 0) stack[top++] = targetIndex
+    if (target.adjacentMines == 0 && revealedInMove < cap) queue.add(targetIndex)
 
-    while (top > 0) {
-      val cur = stack[--top]
+    while (queue.isNotEmpty() && revealedInMove < cap) {
+      val cur = queue.removeFirst()
       val nCount = Square8Topology.fillNeighbors(config, cur, buf)
       for (k in 0 until nCount) {
+        if (revealedInMove >= cap) break
         val n = buf[k]
         val nc = mCells[n]
         if (!nc.isRevealed && !nc.isMine && !nc.isDefused && (!respectFlags || nc.mark != CellMark.FLAG)) {
           mCells[n] = nc.copy(isRevealed = true, mark = CellMark.NONE)
+          revealedInMove++
           if (mOwners[n] == FactionIds.NEUTRAL) {
             mOwners[n] = factionId
             mCraters[n] = false
             claimed++
           }
-          if (nc.adjacentMines == 0) stack[top++] = n
+          if (nc.adjacentMines == 0 && revealedInMove < cap) queue.add(n)
         }
       }
     }
@@ -559,8 +620,8 @@ object TerritoryEngine {
     }
 
     val skipLogicChance = when (diff) {
-      BotDifficulty.EASY -> 0.30f
-      BotDifficulty.MEDIUM -> 0.10f
+      BotDifficulty.EASY -> 0.40f
+      BotDifficulty.MEDIUM -> 0.18f
       BotDifficulty.HARD -> 0f
     }
     if (frontierSet.isNotEmpty() && random.nextFloat() >= skipLogicChance) {
@@ -581,9 +642,34 @@ object TerritoryEngine {
   }
 
   /**
-   * Fair frontier-scoped constraint solver for Territory bots:
-   * - Reads clues ONLY from revealed tiles owned by [factionId].
-   * - Returns deductions ONLY for hidden tiles inside [frontierSet] (adjacent to that bot's land).
+   * Returns a guaranteed deterministic move on the player's own frontier so Hints
+   * always guide the player where they are actually playing (never inside a bot corner).
+   */
+  fun findPlayerFrontierHint(
+    cells: List<Cell>,
+    owners: List<Int>,
+    config: BoardConfig,
+  ): com.example.game.model.HintResult? {
+    val frontier = HashSet<Int>()
+    val buf = IntArray(Square8Topology.maxNeighbors)
+    for (i in owners.indices) {
+      if (owners[i] != FactionIds.PLAYER) continue
+      val nCount = Square8Topology.fillNeighbors(config, i, buf)
+      for (k in 0 until nCount) {
+        val n = buf[k]
+        val c = cells[n]
+        if (!c.isRevealed && !c.isDefused && c.mark != CellMark.FLAG) {
+          frontier.add(n)
+        }
+      }
+    }
+    return findFrontierHint(cells, owners, config, FactionIds.PLAYER, frontier)
+  }
+
+  /**
+   * Fair frontier-scoped constraint solver for Territory factions:
+   * - Reads clues ONLY from revealed tiles owned by [factionId] (including 0-tiles left unexpanded by wave cap).
+   * - Returns deductions ONLY for hidden tiles inside [frontierSet] (adjacent to that faction's land).
    * - Never runs global minecount (which breaks when mines respawn after collapses).
    */
   internal fun findFrontierHint(
@@ -601,7 +687,7 @@ object TerritoryEngine {
     for (i in owners.indices) {
       if (owners[i] != factionId) continue
       val c = cells[i]
-      if (!c.isRevealed || c.isMine || c.adjacentMines <= 0) continue
+      if (!c.isRevealed || c.isMine || c.adjacentMines < 0) continue
       val nCount = Square8Topology.fillNeighbors(config, i, buf)
       var flagged = 0
       val unknowns = ArrayList<Int>(nCount)
@@ -725,8 +811,8 @@ object TerritoryEngine {
   }
 
   fun moveIntervalMs(difficulty: BotDifficulty, random: Random = Random.Default): Long = when (difficulty) {
-    BotDifficulty.EASY -> 2800L + random.nextLong(900L)
-    BotDifficulty.MEDIUM -> 1800L + random.nextLong(650L)
-    BotDifficulty.HARD -> 1050L + random.nextLong(400L)
+    BotDifficulty.EASY -> 3600L + random.nextLong(1200L)
+    BotDifficulty.MEDIUM -> 2400L + random.nextLong(900L)
+    BotDifficulty.HARD -> 1500L + random.nextLong(550L)
   }
 }

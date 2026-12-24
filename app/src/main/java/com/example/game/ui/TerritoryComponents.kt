@@ -26,7 +26,9 @@ import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PrecisionManufacturing
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material3.Button
@@ -123,6 +125,10 @@ fun FactionShapeBadge(
 @Composable
 fun TerritoryHudBar(
   territory: TerritoryState,
+  tapToFlag: Boolean = false,
+  hintEnabled: Boolean = true,
+  onToggleFlagMode: (() -> Unit)? = null,
+  onHint: (() -> Unit)? = null,
   onOpenGuide: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -191,11 +197,10 @@ fun TerritoryHudBar(
     }
 
     if (player != null) {
-      val rateText = String.format(Locale.US, "%.1f", player.resourceRatePerSec)
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         Text(
           text = str(R.string.territory_resources, player.displayResources, player.resourceRatePerSec),
@@ -209,7 +214,8 @@ fun TerritoryHudBar(
         if (player.factoryCount > 0) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(end = 2.dp),
           ) {
             Icon(
               imageVector = Icons.Rounded.Radar,
@@ -224,13 +230,36 @@ fun TerritoryHudBar(
               color = ShellWarning,
             )
           }
-        } else {
-          Text(
-            text = "+$rateText/s",
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
-            color = ShellTextMuted,
-          )
+        }
+        if (onToggleFlagMode != null) {
+          IconButton(
+            onClick = onToggleFlagMode,
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(if (tapToFlag) ShellSelected else Color.Transparent)
+              .testTag("territory_flag_toggle_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Flag,
+              contentDescription = str(R.string.action_flag),
+              tint = if (tapToFlag) ShellDanger else ShellTextSecondary,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+        if (onHint != null) {
+          IconButton(
+            onClick = onHint,
+            enabled = hintEnabled,
+            modifier = Modifier.testTag("territory_hint_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Lightbulb,
+              contentDescription = str(R.string.action_hint),
+              tint = if (hintEnabled) ShellWarning else ShellTextMuted,
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
         if (onOpenGuide != null) {
           IconButton(

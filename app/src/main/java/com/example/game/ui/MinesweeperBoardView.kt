@@ -43,6 +43,7 @@ import com.example.game.engine.Hex6Topology
 import com.example.game.engine.Knight8Topology
 import com.example.game.engine.MinesweeperEngine
 import com.example.game.engine.Square8Topology
+import com.example.game.model.CellMark
 import com.example.game.model.BuildingType
 import com.example.game.model.FactionIds
 import com.example.game.model.GameMode
@@ -354,6 +355,24 @@ fun MinesweeperBoardView(
                   territoryState.owners[rr * cols + cc] == ownerId
                 } else false
               }
+              val isSafeExpand = if (!cell.isRevealed && !cell.isDefused && cell.mark == CellMark.NONE) {
+                var touchesZero = false
+                for (dr in -1..1) {
+                  for (dc in -1..1) {
+                    if (dr == 0 && dc == 0) continue
+                    val nr = r + dr
+                    val nc = c + dc
+                    if (!state.config.inBounds(nr, nc)) continue
+                    val neighbor = state.cells[nr * cols + nc]
+                    if (neighbor.isRevealed && !neighbor.isMine && neighbor.adjacentMines == 0) {
+                      touchesZero = true
+                      break
+                    }
+                  }
+                  if (touchesZero) break
+                }
+                touchesZero
+              } else false
               TerritoryTileOverlay(
                 ownerId = ownerId,
                 building = territoryState.buildings.getOrElse(idx) { BuildingType.NONE },
@@ -363,6 +382,7 @@ fun MinesweeperBoardView(
                 borderBottom = ownerId != FactionIds.NEUTRAL && !sameOwner(r + 1, c),
                 borderLeft = ownerId != FactionIds.NEUTRAL && !sameOwner(r, c - 1),
                 borderRight = ownerId != FactionIds.NEUTRAL && !sameOwner(r, c + 1),
+                isSafeExpand = isSafeExpand,
               )
             } else null
             drawMinesweeperTile(

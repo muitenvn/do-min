@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.game.engine.Hex6Topology
+import com.example.game.engine.Knight8Topology
 import com.example.game.engine.MinesweeperEngine
 import com.example.game.engine.MinesweeperSolver
 import com.example.game.model.BoardConfig
@@ -163,5 +165,105 @@ class MinesweeperEngineTest {
     // Calling again once all mines are flagged returns null
     val second = MinesweeperEngine.autoFlagObviousNeighbors(updated, config, 0)
     assertEquals(null, second)
+  }
+
+  @Test
+  fun endlessStyleBoardWithNoGuessIsStrictlySolvable() {
+    val config = BoardConfig(rows = 8, cols = 8, mines = 10)
+    val startIdx = config.indexOf(3, 3)
+    val generated = MinesweeperEngine.generateBoard(
+      config = config,
+      safeIndex = startIdx,
+      requireNoGuess = true,
+      random = Random(101),
+      maxAttempts = 260,
+    )
+    assertTrue(generated.verifiedNoGuess)
+    val mines = BooleanArray(config.totalCells) { generated.cells[it].isMine }
+    val adj = IntArray(config.totalCells) { generated.cells[it].adjacentMines }
+    assertTrue(MinesweeperSolver.isSolvableByLogic(config, mines, adj, startIdx))
+  }
+
+  @Test
+  fun hexAndKnightTopologiesGenerateSolvableNoGuessBoards() {
+    val hexConfig = BoardConfig(rows = 8, cols = 8, mines = 10)
+    val hexStart = hexConfig.indexOf(4, 4)
+    val hexBoard = MinesweeperEngine.generateBoard(
+      config = hexConfig,
+      safeIndex = hexStart,
+      requireNoGuess = true,
+      random = Random(202),
+      maxAttempts = 260,
+      topology = Hex6Topology,
+    )
+    assertTrue(hexBoard.verifiedNoGuess)
+    assertTrue(
+      MinesweeperSolver.isSolvableByLogic(
+        hexConfig,
+        BooleanArray(hexConfig.totalCells) { hexBoard.cells[it].isMine },
+        IntArray(hexConfig.totalCells) { hexBoard.cells[it].adjacentMines },
+        hexStart,
+        Hex6Topology,
+      ),
+    )
+
+    val knightConfig = BoardConfig(rows = 8, cols = 8, mines = 10)
+    val knightStart = knightConfig.indexOf(4, 4)
+    val knightBoard = MinesweeperEngine.generateBoard(
+      config = knightConfig,
+      safeIndex = knightStart,
+      requireNoGuess = true,
+      random = Random(303),
+      maxAttempts = 260,
+      topology = Knight8Topology,
+    )
+    assertTrue(knightBoard.verifiedNoGuess)
+    assertTrue(
+      MinesweeperSolver.isSolvableByLogic(
+        knightConfig,
+        BooleanArray(knightConfig.totalCells) { knightBoard.cells[it].isMine },
+        IntArray(knightConfig.totalCells) { knightBoard.cells[it].adjacentMines },
+        knightStart,
+        Knight8Topology,
+      ),
+    )
+  }
+
+  @Test
+  fun liarModeWithNoGuessPreservesLiarCluesAndGivesActionableOpening() {
+    val config = BoardConfig(rows = 8, cols = 8, mines = 10)
+    val startIdx = config.indexOf(3, 3)
+    val generated = MinesweeperEngine.generateBoard(
+      config = config,
+      safeIndex = startIdx,
+      requireNoGuess = true,
+      random = Random(404),
+      maxAttempts = 260,
+      liarRate = 0.2f,
+    )
+    assertTrue(generated.cells.any { it.isLiarClue })
+    assertTrue(generated.cells.filter { it.adjacentMines == 0 }.none { it.isLiarClue })
+    val opened = MinesweeperEngine.reveal(generated.cells, config, startIdx, GameMode.LIAR, 1)
+    if (generated.verifiedNoGuess) {
+      val hint = MinesweeperSolver.findLiarHint(opened.cells, config)
+      assertNotNull(hint)
+    }
+  }
+
+  @Test
+  fun multiMineModeWithNoGuessPreservesStacksAndTotalMines() {
+    val config = BoardConfig(rows = 8, cols = 8, mines = 24)
+    val startIdx = config.indexOf(3, 3)
+    val generated = MinesweeperEngine.generateBoard(
+      config = config,
+      safeIndex = startIdx,
+      requireNoGuess = true,
+      random = Random(505),
+      maxAttempts = 60,
+      maxMinesPerCell = 3,
+    )
+    assertEquals(24, generated.cells.sumOf { it.mineCount })
+    assertTrue(generated.cells.any { it.mineCount > 1 })
+    assertEquals(0, generated.cells[startIdx].adjacentMines)
   }
 }

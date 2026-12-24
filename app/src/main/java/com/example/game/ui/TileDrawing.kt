@@ -34,6 +34,7 @@ internal data class TerritoryTileOverlay(
   val borderBottom: Boolean,
   val borderLeft: Boolean,
   val borderRight: Boolean,
+  val isSafeExpand: Boolean = false,
 )
 
 internal fun DrawScope.drawBevelBox(
@@ -103,7 +104,7 @@ internal fun DrawScope.drawMinesweeperTile(
 
     if (territory != null && territory.ownerId != FactionIds.NEUTRAL) {
       val fColor = territoryFactionColor(territory.ownerId)
-      drawRect(color = fColor.copy(alpha = 0.22f), topLeft = topLeft, size = size)
+      drawRect(color = fColor.copy(alpha = 0.14f), topLeft = topLeft, size = size)
       drawTerritoryBorders(topLeft, tileSize, fColor, territory)
       if (tileSize >= 18f) {
         drawTerritoryCornerGlyph(topLeft, tileSize, fColor, territory.ownerId)
@@ -473,6 +474,11 @@ internal fun DrawScope.drawMinesweeperTile(
       }
       if (territory.isRadarMarked && cell.mark != CellMark.FLAG) {
         drawRadarMarker(topLeft, tileSize, texture.hintMineStroke)
+      } else if (territory.isSafeExpand && cell.mark == CellMark.NONE && !cell.isDefused) {
+        val cx = topLeft.x + tileSize * 0.5f
+        val cy = topLeft.y + tileSize * 0.5f
+        val dotR = (tileSize * 0.13f).coerceIn(2.2f, 5.2f)
+        drawCircle(color = texture.hintSafeStroke.copy(alpha = 0.85f), radius = dotR, center = Offset(cx, cy))
       }
     }
   }

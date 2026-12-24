@@ -560,6 +560,15 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         if (cell.adjacentMines > 0) {
           if (snapshot.settings.chordEnabled && performTerritoryChord(index)) return
           if (snapshot.settings.smartAutoFlag) performSmartAutoFlag(index)
+        } else if (cell.adjacentMines == 0) {
+          // If a previous 0-wave stopped at the BFS cap, tapping the 0 tile expands the next safe wave
+          val nextHidden = MinesweeperEngine.neighborIndices(g.config, index).firstOrNull { n ->
+            val nc = g.cells[n]
+            !nc.isRevealed && !nc.isDefused && nc.mark != CellMark.FLAG
+          }
+          if (nextHidden != null) {
+            performTerritoryReveal(nextHidden, FactionIds.PLAYER)
+          }
         }
         return
       }
@@ -848,7 +857,8 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     val g = snapshot.game
     val topology = topologyForMode(g.mode)
     val maxPerCell = maxMinesPerCellForMode(g.mode)
-    val needsLogic = g.mode == GameMode.NO_GUESS
+    val maxAttempts = if (g.config.totalCells <= 256) 260 else 140
+    val needsLogic = g.mode != GameMode.TERRITORY
     if (needsLogic) {
       _uiState.update { it.copy(game = it.game.copy(phase = GamePhase.GENERATING)) }
     }
@@ -856,17 +866,13 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
     boardGenJob?.cancel()
     boardGenJob = viewModelScope.launch {
       val duelSeed = System.nanoTime()
-      val generated = if (needsLogic) {
-        withContext(Dispatchers.Default) {
-          MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = true, topology = topology)
-        }
-      } else if (g.mode == GameMode.BOT_DUEL) {
-        MinesweeperEngine.generateBoard(g.config, startIndex, requireNoGuess = false, random = Random(duelSeed), topology = topology)
-      } else {
+      val generated = withContext(Dispatchers.Default) {
         MinesweeperEngine.generateBoard(
           config = g.config,
           safeIndex = startIndex,
-          requireNoGuess = false,
+          requireNoGuess = needsLogic,
+          random = if (g.mode == GameMode.BOT_DUEL) Random(duelSeed) else Random.Default,
+          maxAttempts = maxAttempts,
           topology = topology,
           maxMinesPerCell = maxPerCell,
           liarRate = liarRateForMode(g.mode, g.difficulty),
@@ -1417,6 +1423,15 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
 
     val topology = topologyForMode(g.mode)
     val hint = when (g.mode) {
+      GameMode.TERRITORY -> {
+        val t = snapshot.territoryState
+        if (t != null) {
+          TerritoryEngine.findPlayerFrontierHint(g.cells, t.owners, g.config)
+            ?: MinesweeperSolver.findHint(g.cells, g.config, topology = topology)
+        } else {
+          MinesweeperSolver.findHint(g.cells, g.config, topology = topology)
+        }
+      }
       GameMode.MULTI_MINE -> MinesweeperSolver.findMultiMineHint(g.cells, g.config, maxMinesPerCell = 3, topology = topology)
       GameMode.LIAR -> MinesweeperSolver.findLiarHint(g.cells, g.config, topology = topology)
       else -> MinesweeperSolver.findHint(g.cells, g.config, topology = topology)
@@ -1626,6 +1641,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
       factionId = factionId,
       random = territoryRng,
       respectFlags = factionId == FactionIds.PLAYER,
+      maxClaimPerReveal = TerritoryEngine.MAX_FLOOD_CLAIM_PER_MOVE,
     )
     if (!res.didChange) return false
 

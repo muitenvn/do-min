@@ -143,7 +143,7 @@
     <string name="territory_guide_cd">Territory rules guide</string>
     <string name="territory_guide_title">How to Play Territory</string>
     <string name="territory_guide_numbers_title">1. Tile Numbers (1–8)</string>
-    <string name="territory_guide_numbers_desc">Show how many hidden mines touch the 8 surrounding tiles. Expand outward from your green starting corner.</string>
+    <string name="territory_guide_numbers_desc">Show how many hidden mines touch the 8 surrounding tiles. Tiles with a green dot are guaranteed safe to expand (each move opens at most 10 tiles so no faction swallows the whole map in one second).</string>
     <string name="territory_guide_flags_title">2. What Do Flags Do?</string>
     <string name="territory_guide_flags_desc">Long-press (or switch to flag mode) to lock suspected mines against mis-taps. Flags do NOT defuse mines, and Bots CANNOT see your flags. At match end, each correct mine flag grants +2 dominance points.</string>
     <string name="territory_guide_crater_title">3. Craters &amp; Yellow Borders</string>

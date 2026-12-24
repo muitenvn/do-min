@@ -35,18 +35,42 @@ object MinesweeperEngine {
     safeIndex: Int,
     requireNoGuess: Boolean,
     random: Random = Random.Default,
-    maxAttempts: Int = 180,
+    maxAttempts: Int = 260,
     topology: GridTopology = Square8Topology,
     maxMinesPerCell: Int = 1,
     liarRate: Float = 0f,
   ): GeneratedBoard {
     if (maxMinesPerCell > 1) {
-      val counts = placeMultiMines(config, safeIndex, maxMinesPerCell, random, topology)
-      val adj = computeWeightedAdjacents(config, counts, topology)
-      return GeneratedBoard(
-        cells = List(config.totalCells) { i ->
+      if (!requireNoGuess) {
+        val counts = placeMultiMines(config, safeIndex, maxMinesPerCell, random, topology)
+        val adj = computeWeightedAdjacents(config, counts, topology)
+        return GeneratedBoard(
+          cells = List(config.totalCells) { i ->
+            Cell(isMine = counts[i] > 0, mineCount = counts[i], adjacentMines = adj[i])
+          },
+          verifiedNoGuess = false,
+        )
+      }
+      var bestCells: List<Cell>? = null
+      var bestProgress = -1
+      val attempts = maxAttempts.coerceAtMost(60)
+      for (attempt in 0 until attempts) {
+        val counts = placeMultiMines(config, safeIndex, maxMinesPerCell, random, topology)
+        val adj = computeWeightedAdjacents(config, counts, topology)
+        val candidate = List(config.totalCells) { i ->
           Cell(isMine = counts[i] > 0, mineCount = counts[i], adjacentMines = adj[i])
-        },
+        }
+        val (solved, progress) = evaluateMultiMineLogic(candidate, config, safeIndex, maxMinesPerCell, topology)
+        if (solved) {
+          return GeneratedBoard(cells = candidate, verifiedNoGuess = true)
+        }
+        if (progress > bestProgress) {
+          bestProgress = progress
+          bestCells = candidate
+        }
+      }
+      return GeneratedBoard(
+        cells = bestCells!!,
         verifiedNoGuess = false,
       )
     }
@@ -63,27 +87,71 @@ object MinesweeperEngine {
       )
     }
 
-    var fallbackMines: BooleanArray? = null
-    var fallbackAdj: IntArray? = null
+    var fallbackCells: List<Cell>? = null
+    var bestLiarCells: List<Cell>? = null
     for (attempt in 0 until maxAttempts) {
       val mines = placeMines(config, safeIndex, random, topology)
       val adj = computeAdjacents(config, mines, topology)
-      if (fallbackMines == null) {
-        fallbackMines = mines
-        fallbackAdj = adj
+      val deltas = if (liarRate > 0f) {
+        applyLiarOffsets(config, mines, adj, safeIndex, liarRate, topology, random)
+      } else null
+      val candidateCells = buildCells(config.totalCells, mines, adj, deltas)
+      if (fallbackCells == null) {
+        fallbackCells = candidateCells
       }
       if (MinesweeperSolver.isSolvableByLogic(config, mines, adj, safeIndex, topology)) {
-        return GeneratedBoard(
-          cells = buildCells(config.totalCells, mines, adj),
-          verifiedNoGuess = true,
-        )
+        if (liarRate <= 0f) {
+          return GeneratedBoard(
+            cells = candidateCells,
+            verifiedNoGuess = true,
+          )
+        }
+        // For LIAR mode, keep the underlying board logically clean AND prefer boards with an actionable opening clue
+        if (bestLiarCells == null) bestLiarCells = candidateCells
+        val opened = reveal(candidateCells, config, safeIndex, GameMode.LIAR, 1, topology).cells
+        if (MinesweeperSolver.findLiarHint(opened, config, topology) != null) {
+          return GeneratedBoard(
+            cells = candidateCells,
+            verifiedNoGuess = true,
+          )
+        }
       }
     }
 
     return GeneratedBoard(
-      cells = buildCells(config.totalCells, fallbackMines!!, fallbackAdj!!),
+      cells = bestLiarCells ?: fallbackCells!!,
       verifiedNoGuess = false,
     )
+  }
+
+  private fun evaluateMultiMineLogic(
+    cells: List<Cell>,
+    config: BoardConfig,
+    safeIndex: Int,
+    maxMinesPerCell: Int,
+    topology: GridTopology,
+  ): Pair<Boolean, Int> {
+    var sim = reveal(cells, config, safeIndex, GameMode.MULTI_MINE, 1, topology).cells
+    var steps = 0
+    val maxSteps = config.totalCells + 16
+    while (steps < maxSteps) {
+      val hint = MinesweeperSolver.findMultiMineHint(sim, config, maxMinesPerCell, topology) ?: break
+      steps++
+      val idx = hint.index
+      if (hint.kind == com.example.game.model.HintKind.SAFE) {
+        val next = reveal(sim, config, idx, GameMode.MULTI_MINE, 1, topology)
+        if (!next.revealedAny || next.hitMine) break
+        sim = next.cells
+        if (next.won) return true to steps
+      } else {
+        // Mark guaranteed mine cell using its exact count only inside internal solvability probe
+        val m = sim.toMutableList()
+        val c = m[idx]
+        m[idx] = c.copy(mark = CellMark.FLAG, flagCount = c.effectiveMineCount)
+        sim = m
+      }
+    }
+    return false to steps
   }
 
   private fun placeMines(
