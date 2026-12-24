@@ -60,6 +60,10 @@ fun GameMode.titleRes(): Int = when (this) {
   GameMode.TERRITORY -> R.string.mode_territory_title
   GameMode.HEX -> R.string.mode_hex_title
   GameMode.MULTI_MINE -> R.string.mode_multi_mine_title
+  GameMode.LIAR -> R.string.mode_liar_title
+  GameMode.KNIGHT -> R.string.mode_knight_title
+  GameMode.SEISMIC -> R.string.mode_seismic_title
+  GameMode.DELVE -> R.string.mode_delve_title
 }
 
 fun GameMode.descRes(): Int = when (this) {
@@ -73,6 +77,10 @@ fun GameMode.descRes(): Int = when (this) {
   GameMode.TERRITORY -> R.string.mode_territory_desc
   GameMode.HEX -> R.string.mode_hex_desc
   GameMode.MULTI_MINE -> R.string.mode_multi_mine_desc
+  GameMode.LIAR -> R.string.mode_liar_desc
+  GameMode.KNIGHT -> R.string.mode_knight_desc
+  GameMode.SEISMIC -> R.string.mode_seismic_desc
+  GameMode.DELVE -> R.string.mode_delve_desc
 }
 
 fun Difficulty.titleRes(): Int = when (this) {

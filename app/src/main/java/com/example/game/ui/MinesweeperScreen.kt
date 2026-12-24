@@ -181,7 +181,24 @@ fun MinesweeperScreen(
                 onFinishNow = viewModel::finishDuelNow,
               )
             } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
-              TerritoryHudBar(territory = uiState.territoryState)
+              TerritoryHudBar(
+                territory = uiState.territoryState,
+                onOpenGuide = { viewModel.openDialog(ActiveDialog.TERRITORY_GUIDE) },
+              )
+            } else if (g.mode == GameMode.DELVE && uiState.delveState != null) {
+              DelveHudBar(
+                delve = uiState.delveState,
+                controlsEnabled = !g.isGameOver && g.phase != GamePhase.GENERATING,
+                onUseScanner = viewModel::useDelveScanner,
+                onToggleDrill = viewModel::toggleDelveDrill,
+              )
+            } else if (g.mode == GameMode.DELVE && uiState.delveState != null) {
+              DelveHudBar(
+                delve = uiState.delveState,
+                controlsEnabled = !g.isGameOver && g.phase != GamePhase.GENERATING,
+                onUseScanner = viewModel::useDelveScanner,
+                onToggleDrill = viewModel::toggleDelveDrill,
+              )
             }
             BoardStage(
               uiState = uiState,
@@ -249,7 +266,17 @@ fun MinesweeperScreen(
               onFinishNow = viewModel::finishDuelNow,
             )
           } else if (g.mode == GameMode.TERRITORY && uiState.territoryState != null) {
-            TerritoryHudBar(territory = uiState.territoryState)
+            TerritoryHudBar(
+              territory = uiState.territoryState,
+              onOpenGuide = { viewModel.openDialog(ActiveDialog.TERRITORY_GUIDE) },
+            )
+          } else if (g.mode == GameMode.DELVE && uiState.delveState != null) {
+            DelveHudBar(
+              delve = uiState.delveState,
+              controlsEnabled = !g.isGameOver && g.phase != GamePhase.GENERATING,
+              onUseScanner = viewModel::useDelveScanner,
+              onToggleDrill = viewModel::toggleDelveDrill,
+            )
           } else {
             ContextualModeBadge(
               mode = g.mode,
@@ -325,6 +352,7 @@ fun MinesweeperScreen(
       bestDuelScore = uiState.bestDuelScore,
       territoryWins = uiState.territoryWins,
       territoryBestDominance = uiState.territoryBestDominance,
+      delveBestFloor = uiState.delveBestFloor,
       onRequestClear = viewModel::requestClearStats,
       onDismiss = viewModel::dismissDialog,
     )
@@ -391,6 +419,30 @@ fun MinesweeperScreen(
         onDismiss = viewModel::dismissDialog,
       )
     }
+    ActiveDialog.DELVE_SHOP -> {
+      val delve = uiState.delveState
+      if (delve != null) {
+        DelveShopDialog(
+          delve = delve,
+          bestFloor = uiState.delveBestFloor,
+          onBuyUpgrade = viewModel::buyDelveUpgrade,
+          onDescend = viewModel::descendDelveFloor,
+          onDismiss = viewModel::dismissDialog,
+        )
+      }
+    }
+    ActiveDialog.DELVE_SHOP -> {
+      val delve = uiState.delveState
+      if (delve != null) {
+        DelveShopDialog(
+          delve = delve,
+          bestFloor = uiState.delveBestFloor,
+          onBuyUpgrade = viewModel::buyDelveUpgrade,
+          onDescend = viewModel::descendDelveFloor,
+          onDismiss = viewModel::dismissDialog,
+        )
+      }
+    }
     ActiveDialog.UPDATE_AVAILABLE -> {
       val info = uiState.availableUpdate
       if (info != null) {
@@ -406,6 +458,9 @@ fun MinesweeperScreen(
         )
       }
     }
+    ActiveDialog.TERRITORY_GUIDE -> TerritoryGuideDialog(
+      onDismiss = viewModel::dismissDialog,
+    )
   }
 }
 
@@ -787,6 +842,42 @@ private fun ContextualModeBadge(
           .padding(horizontal = 12.dp, vertical = 4.dp),
       )
     }
+    GameMode.LIAR -> {
+      Text(
+        text = str(R.string.badge_liar_mode),
+        style = MaterialTheme.typography.labelMedium,
+        color = ShellWarning,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
+    GameMode.KNIGHT -> {
+      Text(
+        text = str(R.string.badge_knight_mode),
+        style = MaterialTheme.typography.labelMedium,
+        color = ShellCyan,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
+    GameMode.SEISMIC -> {
+      Text(
+        text = str(R.string.badge_seismic_mode, livesRemaining, maxLives),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (livesRemaining <= 1) ShellDanger else ShellWarning,
+        maxLines = 1,
+        modifier = modifier
+          .clip(CircleShape)
+          .background(ShellSurface)
+          .padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
     else -> Unit
   }
 }
@@ -819,6 +910,16 @@ private fun BoardStage(
       str(R.string.territory_cluster_risk) to ShellWarning
     bannerEvent is StatusEvent.TerritoryRadarFound ->
       str(R.string.territory_radar_found) to ShellCyan
+    bannerEvent is StatusEvent.SeismicQuake ->
+      str(R.string.status_seismic_quake, bannerEvent.changedClues, bannerEvent.relocated) to ShellWarning
+    bannerEvent is StatusEvent.DelveScannerSafe ->
+      str(R.string.status_delve_scanner_safe) to ShellAccent
+    bannerEvent is StatusEvent.DelveScannerMine ->
+      str(R.string.status_delve_scanner_mine) to ShellWarning
+    bannerEvent is StatusEvent.DelveDrillArmed ->
+      str(R.string.status_delve_drill_armed) to ShellCyan
+    bannerEvent is StatusEvent.DelveDrillUsed ->
+      str(R.string.status_delve_drill_used, bannerEvent.flagged) to ShellAccent
     bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.SAFE ->
       str(R.string.status_hint_safe) to ShellCyan
     bannerEvent is StatusEvent.HintFound && bannerEvent.kind == HintKind.MINE ->
@@ -899,6 +1000,8 @@ private fun BoardStage(
           onPressingChanged = onPressingChanged,
           modifier = Modifier.fillMaxSize(),
           territoryState = uiState.territoryState,
+          seismicState = uiState.seismicState,
+          delveDrillArmed = g.mode == GameMode.DELVE && (uiState.delveState?.drillArmed == true),
         )
 
         ExplosionOverlay(

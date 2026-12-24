@@ -40,12 +40,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.game.engine.Hex6Topology
+import com.example.game.engine.Knight8Topology
 import com.example.game.engine.MinesweeperEngine
 import com.example.game.engine.Square8Topology
 import com.example.game.model.BuildingType
 import com.example.game.model.FactionIds
 import com.example.game.model.GameMode
 import com.example.game.model.GameState
+import com.example.game.model.SeismicState
 import com.example.game.model.TerritoryState
 import com.example.game.texture.BoardTextureSpec
 import com.example.ui.theme.ShellAccent
@@ -91,6 +93,8 @@ fun MinesweeperBoardView(
   onPressingChanged: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   territoryState: TerritoryState? = null,
+  seismicState: SeismicState? = null,
+  delveDrillArmed: Boolean = false,
 ) {
   val viewConfig = LocalViewConfiguration.current
   val density = LocalDensity.current
@@ -140,7 +144,12 @@ fun MinesweeperBoardView(
     val cols = state.config.cols
     val rows = state.config.rows
     val isHex = state.mode == GameMode.HEX
-    val topology = if (isHex) Hex6Topology else Square8Topology
+    val isKnight = state.mode == GameMode.KNIGHT
+    val topology = when (state.mode) {
+      GameMode.HEX -> Hex6Topology
+      GameMode.KNIGHT -> Knight8Topology
+      else -> Square8Topology
+    }
 
     // Base cell size fits whole board inside container, with minimum readable floor for wide Expert boards
     val minReadablePx = with(density) { 20.dp.toPx() }
@@ -192,7 +201,7 @@ fun MinesweeperBoardView(
       modifier = Modifier
         .fillMaxSize()
         .padding(0.dp)
-        .pointerInput(state.config, containerW, containerH, baseTilePx) {
+        .pointerInput(state.mode, state.config, containerW, containerH, baseTilePx) {
           coroutineScope {
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false)
@@ -208,7 +217,7 @@ fun MinesweeperBoardView(
                 pressedIndex = idxAtDown
                 latestOnPressingChanged(true)
                 val cell = snapshotDown.cells.getOrNull(idxAtDown)
-                if (cell != null && cell.isRevealed && cell.adjacentMines > 0) {
+                if (cell != null && cell.isRevealed && cell.displayClue > 0) {
                   chordHighlight = MinesweeperEngine.neighborIndices(snapshotDown.config, idxAtDown, topology)
                     .filter { !snapshotDown.cells[it].isRevealed && snapshotDown.cells[it].mark == com.example.game.model.CellMark.NONE }
                     .toSet()
@@ -370,8 +379,53 @@ fun MinesweeperBoardView(
               numberPaint = numberPaint,
               numberTypeface = numberTypeface,
               territory = tOverlay,
+              showLiarReveal = state.isGameOver && state.mode == GameMode.LIAR,
+              isSeismicChanged = (state.mode == GameMode.SEISMIC && seismicState != null && idx in seismicState.changedIndices) ||
+                (state.mode == GameMode.TERRITORY && territoryState != null && idx in territoryState.changedClueIndices),
             )
           }
+        }
+      }
+
+      // Draw crisp 3x3 drill preview frame while pressing an unrevealed cell in DELVE drill mode
+      if (delveDrillArmed && pressedIndex in state.cells.indices) {
+        val dr = state.config.rowOf(pressedIndex)
+        val dc = state.config.colOf(pressedIndex)
+        val r0 = (dr - 1).coerceAtLeast(0)
+        val c0 = (dc - 1).coerceAtLeast(0)
+        val r1 = (dr + 1).coerceAtMost(rows - 1)
+        val c1 = (dc + 1).coerceAtMost(cols - 1)
+        val tl = Offset(origin.x + c0 * effTile, origin.y + r0 * effTile)
+        val sz = Size((c1 - c0 + 1) * effTile, (r1 - r0 + 1) * effTile)
+        drawRect(color = ringFlagColor.copy(alpha = 0.16f), topLeft = tl, size = sz)
+        drawRect(
+          color = ringFlagColor,
+          topLeft = tl,
+          size = sz,
+          style = Stroke(width = (effTile * 0.08f).coerceIn(2f, 4f)),
+        )
+      }
+
+      // Draw crisp L-jump preview connectors while pressing a revealed clue in KNIGHT mode
+      if (isKnight && pressedIndex in state.cells.indices && chordHighlight.isNotEmpty()) {
+        val sr = state.config.rowOf(pressedIndex)
+        val sc = state.config.colOf(pressedIndex)
+        val srcCenter = Offset(origin.x + (sc + 0.5f) * effTile, origin.y + (sr + 0.5f) * effTile)
+        val lineStroke = (effTile * 0.08f).coerceIn(2f, 4f)
+        val dotR = (effTile * 0.11f).coerceIn(3f, 6f)
+        val lineColor = texture.hintSafeStroke.copy(alpha = 0.78f)
+        for (targetIdx in chordHighlight) {
+          val tr = state.config.rowOf(targetIdx)
+          val tc = state.config.colOf(targetIdx)
+          val dstCenter = Offset(origin.x + (tc + 0.5f) * effTile, origin.y + (tr + 0.5f) * effTile)
+          drawLine(
+            color = lineColor,
+            start = srcCenter,
+            end = dstCenter,
+            strokeWidth = lineStroke,
+            cap = StrokeCap.Round,
+          )
+          drawCircle(color = lineColor, radius = dotR, center = dstCenter)
         }
       }
 

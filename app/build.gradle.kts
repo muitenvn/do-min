@@ -16,8 +16,33 @@ android {
     applicationId = "com.aistudio.domin.qxvrtb"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val propVersionName = (project.findProperty("versionName") as String?)
+      ?: System.getenv("VERSION_NAME")
+    val resolvedVersionName = propVersionName
+      ?.trim()
+      ?.removePrefix("v")
+      ?.takeIf { it.isNotEmpty() }
+      ?: "1.0"
+
+    val propVersionCode = (project.findProperty("versionCode") as String?)
+      ?: System.getenv("VERSION_CODE")
+    val resolvedVersionCode = propVersionCode?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+      ?: if (propVersionName != null) {
+        val match = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""").find(resolvedVersionName)
+        if (match != null) {
+          val major = match.groupValues[1].toIntOrNull() ?: 1
+          val minor = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(0, 99)
+          val patch = (match.groupValues[3].toIntOrNull() ?: 0).coerceIn(0, 99)
+          (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
+        } else {
+          1
+        }
+      } else {
+        1
+      }
+
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

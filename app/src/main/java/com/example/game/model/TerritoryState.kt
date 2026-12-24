@@ -35,6 +35,8 @@ data class FactionState(
   val collapsesSuffered: Int = 0,
   val lastCollapsedTiles: Int = 0,
   val radarProgressMs: Long = 0L,
+  val correctFlags: Int = 0,
+  val flagBonus: Int = 0,
 ) {
   val totalBuildings: Int get() = houseCount + industryCount + factoryCount
   val displayResources: Int get() = resources.toInt().coerceAtLeast(0)
@@ -55,6 +57,7 @@ data class TerritoryState(
   val buildings: List<BuildingType> = emptyList(),
   val craters: List<Boolean> = emptyList(),
   val radarMarks: Set<Int> = emptySet(),
+  val changedClueIndices: Set<Int> = emptySet(),
   val factions: List<FactionState> = emptyList(),
   val selectedBuilding: BuildingType = BuildingType.NONE,
   val lastCollapseNotice: CollapseNotice? = null,

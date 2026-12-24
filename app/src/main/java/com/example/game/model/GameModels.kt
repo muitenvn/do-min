@@ -11,6 +11,10 @@ enum class GameMode {
   TERRITORY,
   HEX,
   MULTI_MINE,
+  LIAR,
+  KNIGHT,
+  SEISMIC,
+  DELVE,
 }
 
 enum class Difficulty {
@@ -94,6 +98,7 @@ data class Cell(
   val isMine: Boolean = false,
   val mineCount: Int = if (isMine) 1 else 0,
   val adjacentMines: Int = 0,
+  val clueDelta: Int = 0,
   val isRevealed: Boolean = false,
   val mark: CellMark = CellMark.NONE,
   val flagCount: Int = 0,
@@ -101,6 +106,8 @@ data class Cell(
   val isDefused: Boolean = false,
   val isWrongFlag: Boolean = false,
 ) {
+  val displayClue: Int get() = (adjacentMines + clueDelta).coerceAtLeast(0)
+  val isLiarClue: Boolean get() = clueDelta != 0
   val effectiveMineCount: Int get() = if (mineCount > 0) mineCount else if (isMine) 1 else 0
   val effectiveFlagCount: Int get() = when {
     flagCount > 0 -> flagCount
@@ -143,6 +150,11 @@ sealed class StatusEvent {
   data object TerritoryNotEnoughRes : StatusEvent()
   data object TerritoryClusterRisk : StatusEvent()
   data object TerritoryRadarFound : StatusEvent()
+  data class SeismicQuake(val changedClues: Int, val relocated: Int) : StatusEvent()
+  data object DelveScannerSafe : StatusEvent()
+  data object DelveScannerMine : StatusEvent()
+  data object DelveDrillArmed : StatusEvent()
+  data class DelveDrillUsed(val flagged: Int) : StatusEvent()
 }
 
 object BoardPresetProvider {
@@ -222,6 +234,25 @@ object BoardPresetProvider {
         Difficulty.HARD -> BoardConfig(rows = 12, cols = 12, mines = 54)
         Difficulty.CUSTOM -> BoardConfig(rows = 9, cols = 9, mines = 26)
       }
+      GameMode.LIAR -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 9, cols = 9, mines = 10)
+        Difficulty.MEDIUM -> BoardConfig(rows = 12, cols = 12, mines = 20)
+        Difficulty.HARD -> BoardConfig(rows = 14, cols = 14, mines = 32)
+        Difficulty.CUSTOM -> BoardConfig(rows = 10, cols = 10, mines = 14)
+      }
+      GameMode.KNIGHT -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 8, cols = 8, mines = 8)
+        Difficulty.MEDIUM -> BoardConfig(rows = 10, cols = 10, mines = 14)
+        Difficulty.HARD -> BoardConfig(rows = 12, cols = 12, mines = 22)
+        Difficulty.CUSTOM -> BoardConfig(rows = 9, cols = 9, mines = 12)
+      }
+      GameMode.SEISMIC -> when (difficulty) {
+        Difficulty.EASY -> BoardConfig(rows = 9, cols = 9, mines = 12, maxLives = 3)
+        Difficulty.MEDIUM -> BoardConfig(rows = 12, cols = 12, mines = 24, maxLives = 3)
+        Difficulty.HARD -> BoardConfig(rows = 14, cols = 14, mines = 38, maxLives = 3)
+        Difficulty.CUSTOM -> BoardConfig(rows = 10, cols = 10, mines = 16, maxLives = 3)
+      }
+      GameMode.DELVE -> com.example.game.engine.DelveEngine.configForFloor(wave)
       GameMode.ENDLESS -> error("Handled above")
     }
   }

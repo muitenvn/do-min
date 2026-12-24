@@ -22,6 +22,7 @@ data class TerritoryRevealResult(
   val collapsedIndices: List<Int>,
   val lostBuildings: Int,
   val didChange: Boolean,
+  val changedClueIndices: Set<Int> = emptySet(),
 )
 
 data class TerritoryBuildResult(
@@ -42,6 +43,7 @@ sealed class TerritoryBotAction {
 object TerritoryEngine {
 
   const val RADAR_INTERVAL_MS = 8000L
+  const val FLAG_BONUS_PER_MINE = 2
   private const val BASE_OWNED_RESOURCE_RATE = 0.16
   private const val BASE_OWNED_DOMINANCE_RATE = 0.22
   private const val HOUSE_RESOURCE_RATE = 1.8
@@ -53,6 +55,10 @@ object TerritoryEngine {
   private val ORTHO_DR = intArrayOf(-1, 1, 0, 0)
   private val ORTHO_DC = intArrayOf(0, 0, -1, 1)
 
+  /**
+   * Places the 4 factions into 4 distinct corners so bots never overlap at spawn:
+   * PLAYER = bottom-left, BOT_1 = top-right, BOT_2 = top-left, BOT_3 = bottom-right.
+   */
   fun spawnIndexFor(config: BoardConfig, factionId: Int): Int {
     val r = when (factionId) {
       FactionIds.PLAYER -> (config.rows - 2).coerceAtLeast(0)
@@ -174,12 +180,13 @@ object TerritoryEngine {
     targetIndex: Int,
     factionId: Int,
     random: Random = Random.Default,
+    respectFlags: Boolean = true,
   ): TerritoryRevealResult {
     if (targetIndex !in cells.indices) {
       return TerritoryRevealResult(cells, owners, buildings, craters, radarMarks, 0, false, emptyList(), 0, false)
     }
     val target = cells[targetIndex]
-    if (target.isRevealed || target.isDefused || target.mark == CellMark.FLAG) {
+    if (target.isRevealed || target.isDefused || (respectFlags && target.mark == CellMark.FLAG)) {
       return TerritoryRevealResult(cells, owners, buildings, craters, radarMarks, 0, false, emptyList(), 0, false)
     }
 
@@ -275,8 +282,12 @@ object TerritoryEngine {
         mineFlags[targetIndex] = true
       }
       val newAdj = MinesweeperEngine.computeAdjacents(config, mineFlags, Square8Topology)
+      val changedClues = HashSet<Int>()
       for (i in 0 until config.totalCells) {
         val c = mCells[i]
+        if (c.isRevealed && c.adjacentMines != newAdj[i]) {
+          changedClues.add(i)
+        }
         if (c.isMine != mineFlags[i] || c.adjacentMines != newAdj[i]) {
           mCells[i] = c.copy(isMine = mineFlags[i], adjacentMines = newAdj[i])
         }
@@ -294,6 +305,7 @@ object TerritoryEngine {
         collapsedIndices = blastIndices,
         lostBuildings = lostBuildings,
         didChange = true,
+        changedClueIndices = changedClues,
       )
     }
 
@@ -317,7 +329,7 @@ object TerritoryEngine {
       for (k in 0 until nCount) {
         val n = buf[k]
         val nc = mCells[n]
-        if (!nc.isRevealed && !nc.isMine && !nc.isDefused && nc.mark != CellMark.FLAG) {
+        if (!nc.isRevealed && !nc.isMine && !nc.isDefused && (!respectFlags || nc.mark != CellMark.FLAG)) {
           mCells[n] = nc.copy(isRevealed = true, mark = CellMark.NONE)
           if (mOwners[n] == FactionIds.NEUTRAL) {
             mOwners[n] = factionId
@@ -547,12 +559,12 @@ object TerritoryEngine {
     }
 
     val skipLogicChance = when (diff) {
-      BotDifficulty.EASY -> 0.28f
-      BotDifficulty.MEDIUM -> 0.08f
+      BotDifficulty.EASY -> 0.30f
+      BotDifficulty.MEDIUM -> 0.10f
       BotDifficulty.HARD -> 0f
     }
-    if (random.nextFloat() >= skipLogicChance) {
-      val hint = MinesweeperSolver.findHint(cells, config, Square8Topology)
+    if (frontierSet.isNotEmpty() && random.nextFloat() >= skipLogicChance) {
+      val hint = findFrontierHint(cells, owners, config, faction.id, frontierSet)
       if (hint != null) {
         return when (hint.kind) {
           HintKind.SAFE -> TerritoryBotAction.Reveal(hint.index)
@@ -566,6 +578,118 @@ object TerritoryEngine {
     }
     if (pool.isEmpty()) return null
     return TerritoryBotAction.Reveal(pool[random.nextInt(pool.size)])
+  }
+
+  /**
+   * Fair frontier-scoped constraint solver for Territory bots:
+   * - Reads clues ONLY from revealed tiles owned by [factionId].
+   * - Returns deductions ONLY for hidden tiles inside [frontierSet] (adjacent to that bot's land).
+   * - Never runs global minecount (which breaks when mines respawn after collapses).
+   */
+  internal fun findFrontierHint(
+    cells: List<Cell>,
+    owners: List<Int>,
+    config: BoardConfig,
+    factionId: Int,
+    frontierSet: Set<Int>,
+  ): com.example.game.model.HintResult? {
+    if (frontierSet.isEmpty()) return null
+    val buf = IntArray(Square8Topology.maxNeighbors)
+    data class LocalConstraint(val vars: IntArray, val remaining: Int)
+    val constraints = ArrayList<LocalConstraint>()
+
+    for (i in owners.indices) {
+      if (owners[i] != factionId) continue
+      val c = cells[i]
+      if (!c.isRevealed || c.isMine || c.adjacentMines <= 0) continue
+      val nCount = Square8Topology.fillNeighbors(config, i, buf)
+      var flagged = 0
+      val unknowns = ArrayList<Int>(nCount)
+      for (k in 0 until nCount) {
+        val n = buf[k]
+        val nc = cells[n]
+        if (nc.isDefused || nc.mark == CellMark.FLAG) {
+          flagged++
+        } else if (!nc.isRevealed) {
+          unknowns.add(n)
+        }
+      }
+      if (unknowns.isEmpty()) continue
+      val rem = c.adjacentMines - flagged
+      if (rem == 0) {
+        val safe = unknowns.firstOrNull { it in frontierSet }
+        if (safe != null) return com.example.game.model.HintResult(safe, HintKind.SAFE)
+      } else if (rem == unknowns.size) {
+        val mine = unknowns.firstOrNull { it in frontierSet }
+        if (mine != null) return com.example.game.model.HintResult(mine, HintKind.MINE)
+      } else if (rem > 0 && rem < unknowns.size) {
+        unknowns.sort()
+        constraints.add(LocalConstraint(unknowns.toIntArray(), rem))
+      }
+    }
+
+    // Simple subset subtraction between pairs of this bot's own frontier clues
+    for (aIdx in constraints.indices) {
+      val a = constraints[aIdx]
+      for (bIdx in constraints.indices) {
+        if (aIdx == bIdx) continue
+        val b = constraints[bIdx]
+        if (a.vars.size >= b.vars.size) continue
+        var i = 0
+        var j = 0
+        while (i < a.vars.size && j < b.vars.size) {
+          when {
+            a.vars[i] == b.vars[j] -> { i++; j++ }
+            a.vars[i] > b.vars[j] -> j++
+            else -> break
+          }
+        }
+        if (i != a.vars.size) continue
+        val diffRem = b.remaining - a.remaining
+        val diffCount = b.vars.size - a.vars.size
+        if (diffRem != 0 && diffRem != diffCount) continue
+        var p = 0
+        var q = 0
+        while (q < b.vars.size) {
+          if (p < a.vars.size && a.vars[p] == b.vars[q]) {
+            p++; q++
+          } else {
+            val candidate = b.vars[q++]
+            if (candidate in frontierSet) {
+              return com.example.game.model.HintResult(
+                candidate,
+                if (diffRem == 0) HintKind.SAFE else HintKind.MINE,
+              )
+            }
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  /**
+   * Counts unrevealed mines accurately flagged by the player.
+   */
+  fun computeCorrectFlagCount(cells: List<Cell>): Int =
+    cells.count { !it.isRevealed && it.isMine && it.mark == CellMark.FLAG }
+
+  /**
+   * Grants end-of-match dominance bonus to the player for accurate flagging so flags
+   * feel rewarding without turning them into mine-defusing weapons.
+   */
+  fun applyEndOfMatchFlagBonus(factions: List<FactionState>, cells: List<Cell>): List<FactionState> {
+    val correctFlags = computeCorrectFlagCount(cells)
+    val bonus = correctFlags * FLAG_BONUS_PER_MINE
+    return factions.map { f ->
+      if (f.isPlayer) {
+        f.copy(
+          dominance = f.dominance + bonus,
+          correctFlags = correctFlags,
+          flagBonus = bonus,
+        )
+      } else f
+    }
   }
 
   private fun pickBestIndustrySpot(
@@ -601,8 +725,8 @@ object TerritoryEngine {
   }
 
   fun moveIntervalMs(difficulty: BotDifficulty, random: Random = Random.Default): Long = when (difficulty) {
-    BotDifficulty.EASY -> 2400L + random.nextLong(800L)
-    BotDifficulty.MEDIUM -> 1400L + random.nextLong(550L)
-    BotDifficulty.HARD -> 780L + random.nextLong(350L)
+    BotDifficulty.EASY -> 2800L + random.nextLong(900L)
+    BotDifficulty.MEDIUM -> 1800L + random.nextLong(650L)
+    BotDifficulty.HARD -> 1050L + random.nextLong(400L)
   }
 }

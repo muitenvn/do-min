@@ -179,4 +179,177 @@ class TerritoryEngineTest {
     )
     assertEquals(FactionIds.BOT_1, winner)
   }
+
+  @Test
+  fun allFourFactionsSpawnInDistinctCorners() {
+    val config = BoardConfig(rows = 12, cols = 12, mines = 16)
+    val spawns = (0..3).map { TerritoryEngine.spawnIndexFor(config, it) }
+    assertEquals(4, spawns.toSet().size)
+    assertEquals(config.indexOf(10, 1), spawns[FactionIds.PLAYER])
+    assertEquals(config.indexOf(1, 10), spawns[FactionIds.BOT_1])
+    assertEquals(config.indexOf(1, 1), spawns[FactionIds.BOT_2])
+    assertEquals(config.indexOf(10, 10), spawns[FactionIds.BOT_3])
+  }
+
+  @Test
+  fun botAiOnlyActsOnOwnFrontierAndIgnoresGlobalPlayerClues() {
+    val config = BoardConfig(rows = 8, cols = 8, mines = 1)
+    val mines = BooleanArray(config.totalCells)
+    // Mine near player corner (0, 1)
+    mines[config.indexOf(0, 1)] = true
+    val adj = com.example.game.engine.MinesweeperEngine.computeAdjacents(
+      config,
+      mines,
+      com.example.game.engine.Square8Topology,
+    )
+    val cells = MutableList(config.totalCells) { i ->
+      com.example.game.model.Cell(isMine = mines[i], adjacentMines = adj[i])
+    }
+    val owners = MutableList(config.totalCells) { FactionIds.NEUTRAL }
+    val buildings = List(config.totalCells) { BuildingType.NONE }
+
+    // Player owns (0,0) with an obvious deterministic clue pointing at (0,1)
+    val pIdx = config.indexOf(0, 0)
+    cells[pIdx] = cells[pIdx].copy(isRevealed = true)
+    owners[pIdx] = FactionIds.PLAYER
+
+    // Bot owns only bottom-right corner (7,7) — far from player's clue
+    val bIdx = config.indexOf(7, 7)
+    cells[bIdx] = cells[bIdx].copy(isRevealed = true)
+    owners[bIdx] = FactionIds.BOT_1
+    val allowedFrontier = setOf(
+      config.indexOf(6, 6),
+      config.indexOf(6, 7),
+      config.indexOf(7, 6),
+    )
+
+    val botFaction = FactionState(
+      id = FactionIds.BOT_1,
+      isPlayer = false,
+      difficulty = BotDifficulty.HARD,
+      resources = 0.0,
+    )
+    repeat(10) { step ->
+      val action = TerritoryEngine.chooseBotAction(
+        cells = cells,
+        owners = owners,
+        buildings = buildings,
+        config = config,
+        faction = botFaction,
+        random = Random(100 + step),
+      )
+      assertNotNull(action)
+      val targetIdx = when (action) {
+        is com.example.game.engine.TerritoryBotAction.Reveal -> action.index
+        is com.example.game.engine.TerritoryBotAction.Flag -> action.index
+        is com.example.game.engine.TerritoryBotAction.Build -> action.index
+        null -> -1
+      }
+      assertTrue(
+        "Bot must only act inside its own frontier, got $targetIdx",
+        targetIdx in allowedFrontier,
+      )
+    }
+  }
+
+  @Test
+  fun botRevealIgnoresPlayerFlagsWhenRespectFlagsIsFalse() {
+    val config = BoardConfig(rows = 4, cols = 4, mines = 0)
+    val cells = MutableList(16) {
+      Cell(isMine = false, adjacentMines = 0, mark = if (it == 5) com.example.game.model.CellMark.FLAG else com.example.game.model.CellMark.NONE)
+    }
+    val owners = MutableList(16) { FactionIds.NEUTRAL }
+    val buildings = MutableList(16) { BuildingType.NONE }
+    val craters = MutableList(16) { false }
+
+    val blockedForPlayer = TerritoryEngine.revealForFaction(
+      cells = cells,
+      owners = owners,
+      buildings = buildings,
+      craters = craters,
+      radarMarks = emptySet(),
+      config = config,
+      targetIndex = 5,
+      factionId = FactionIds.PLAYER,
+      respectFlags = true,
+    )
+    assertFalse(blockedForPlayer.didChange)
+
+    val botResult = TerritoryEngine.revealForFaction(
+      cells = cells,
+      owners = owners,
+      buildings = buildings,
+      craters = craters,
+      radarMarks = emptySet(),
+      config = config,
+      targetIndex = 5,
+      factionId = FactionIds.BOT_1,
+      respectFlags = false,
+    )
+    assertTrue(botResult.didChange)
+    assertEquals(FactionIds.BOT_1, botResult.owners[5])
+  }
+
+  @Test
+  fun collapseReportsChangedSurvivingCluesAndFlagBonusAppliesOnlyToPlayer() {
+    val config = BoardConfig(rows = 5, cols = 5, mines = 1)
+    val mines = BooleanArray(25)
+    mines[config.indexOf(2, 2)] = true
+    val adj = com.example.game.engine.MinesweeperEngine.computeAdjacents(
+      config,
+      mines,
+      com.example.game.engine.Square8Topology,
+    )
+    val cells = MutableList(25) { i -> Cell(isMine = mines[i], adjacentMines = adj[i]) }
+    val owners = MutableList(25) { FactionIds.NEUTRAL }
+    val buildings = MutableList(25) { BuildingType.NONE }
+    val craters = MutableList(25) { false }
+
+    // BOT_1 owns a 2-tile cluster touching mine (2,2) on the left: (2,0), (2,1)
+    listOf(config.indexOf(2, 0), config.indexOf(2, 1)).forEach {
+      owners[it] = FactionIds.BOT_1
+      cells[it] = cells[it].copy(isRevealed = true)
+    }
+    // PLAYER owns a surviving tile right above the mine (1,2) — its adjacentMines is 1 before collapse
+    val playerTile = config.indexOf(1, 2)
+    owners[playerTile] = FactionIds.PLAYER
+    cells[playerTile] = cells[playerTile].copy(isRevealed = true)
+
+    val res = TerritoryEngine.revealForFaction(
+      cells = cells,
+      owners = owners,
+      buildings = buildings,
+      craters = craters,
+      radarMarks = emptySet(),
+      config = config,
+      targetIndex = config.indexOf(2, 2),
+      factionId = FactionIds.BOT_1,
+      random = Random(7),
+      respectFlags = false,
+    )
+    assertTrue(res.hitMine)
+    // Mine moved out of (2,2) into (2,0) or (2,1), so (1,2) sees a changed clue count (1 -> 0) if moved to (2,0)
+    if (res.cells[playerTile].adjacentMines != cells[playerTile].adjacentMines) {
+      assertTrue(playerTile in res.changedClueIndices)
+    }
+
+    // End-of-match flag bonus counts ONLY unrevealed mines flagged by player
+    val flagCells = listOf(
+      Cell(isMine = true, isRevealed = false, mark = com.example.game.model.CellMark.FLAG),
+      Cell(isMine = true, isRevealed = false, mark = com.example.game.model.CellMark.FLAG),
+      Cell(isMine = false, isRevealed = false, mark = com.example.game.model.CellMark.FLAG),
+    )
+    val scored = TerritoryEngine.applyEndOfMatchFlagBonus(
+      factions = listOf(
+        FactionState(id = FactionIds.PLAYER, isPlayer = true, dominance = 10.0),
+        FactionState(id = FactionIds.BOT_1, isPlayer = false, dominance = 12.0),
+      ),
+      cells = flagCells,
+    )
+    assertEquals(2, scored[0].correctFlags)
+    assertEquals(4, scored[0].flagBonus)
+    assertEquals(14, scored[0].displayDominance)
+    assertEquals(0, scored[1].flagBonus)
+    assertEquals(12, scored[1].displayDominance)
+  }
 }

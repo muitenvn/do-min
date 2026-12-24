@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,6 +123,7 @@ fun FactionShapeBadge(
 @Composable
 fun TerritoryHudBar(
   territory: TerritoryState,
+  onOpenGuide: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val player = territory.playerFaction
@@ -226,6 +231,19 @@ fun TerritoryHudBar(
             fontSize = 11.sp,
             color = ShellTextMuted,
           )
+        }
+        if (onOpenGuide != null) {
+          IconButton(
+            onClick = onOpenGuide,
+            modifier = Modifier.testTag("territory_guide_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+              contentDescription = str(R.string.territory_guide_cd),
+              tint = ShellCyan,
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
       }
     }
@@ -443,6 +461,17 @@ fun TerritoryResultDialog(
         }
       }
 
+      val playerBonus = territory.playerFaction
+      if (playerBonus != null && playerBonus.correctFlags > 0) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+          text = str(R.string.territory_flag_bonus, playerBonus.flagBonus, playerBonus.correctFlags),
+          style = MaterialTheme.typography.labelMedium,
+          color = ShellCyan,
+          textAlign = TextAlign.Center,
+        )
+      }
+
       if (bestDominance > 0 || territoryWins > 0) {
         Spacer(Modifier.height(8.dp))
         Text(
@@ -500,6 +529,67 @@ fun TerritoryResultDialog(
         ) {
           Text(text = str(R.string.action_close))
         }
+      }
+    }
+  }
+}
+
+@Composable
+fun TerritoryGuideDialog(
+  onDismiss: () -> Unit,
+) {
+  val sections = listOf(
+    str(R.string.territory_guide_numbers_title) to str(R.string.territory_guide_numbers_desc),
+    str(R.string.territory_guide_flags_title) to str(R.string.territory_guide_flags_desc),
+    str(R.string.territory_guide_crater_title) to str(R.string.territory_guide_crater_desc),
+    str(R.string.territory_guide_radar_title) to str(R.string.territory_guide_radar_desc),
+  )
+  AdaptiveGameDialog(
+    title = str(R.string.territory_guide_title),
+    onDismiss = onDismiss,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      sections.forEach { (heading, body) ->
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(ShellSurface2)
+            .border(1.dp, ShellBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = heading,
+            style = MaterialTheme.typography.labelLarge,
+            color = ShellAccent,
+          )
+          Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = ShellTextSecondary,
+          )
+        }
+      }
+      Spacer(Modifier.height(4.dp))
+      Button(
+        onClick = onDismiss,
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("territory_guide_close_button"),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = ShellAccent,
+          contentColor = ShellAccentDark,
+        ),
+      ) {
+        Text(text = str(R.string.action_close), fontWeight = FontWeight.Bold)
       }
     }
   }

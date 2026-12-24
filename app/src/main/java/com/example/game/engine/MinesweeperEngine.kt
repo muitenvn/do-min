@@ -38,6 +38,7 @@ object MinesweeperEngine {
     maxAttempts: Int = 180,
     topology: GridTopology = Square8Topology,
     maxMinesPerCell: Int = 1,
+    liarRate: Float = 0f,
   ): GeneratedBoard {
     if (maxMinesPerCell > 1) {
       val counts = placeMultiMines(config, safeIndex, maxMinesPerCell, random, topology)
@@ -53,8 +54,11 @@ object MinesweeperEngine {
     if (!requireNoGuess) {
       val mines = placeMines(config, safeIndex, random, topology)
       val adj = computeAdjacents(config, mines, topology)
+      val deltas = if (liarRate > 0f) {
+        applyLiarOffsets(config, mines, adj, safeIndex, liarRate, topology, random)
+      } else null
       return GeneratedBoard(
-        cells = buildCells(config.totalCells, mines, adj),
+        cells = buildCells(config.totalCells, mines, adj, deltas),
         verifiedNoGuess = false,
       )
     }
@@ -222,8 +226,55 @@ object MinesweeperEngine {
     return adj
   }
 
-  private fun buildCells(total: Int, mines: BooleanArray, adj: IntArray): List<Cell> =
-    List(total) { i -> Cell(isMine = mines[i], adjacentMines = adj[i]) }
+  internal fun applyLiarOffsets(
+    config: BoardConfig,
+    mines: BooleanArray,
+    adj: IntArray,
+    safeIndex: Int,
+    liarRate: Float,
+    topology: GridTopology,
+    random: Random,
+  ): IntArray {
+    val total = config.totalCells
+    val deltas = IntArray(total)
+    val eligible = ArrayList<Int>(total)
+    val buf = IntArray(topology.maxNeighbors)
+    for (i in 0 until total) {
+      if (mines[i] || i == safeIndex || adj[i] <= 0) continue
+      val nCount = topology.fillNeighbors(config, i, buf)
+      if (nCount >= 2) eligible.add(i)
+    }
+    if (eligible.isEmpty()) return deltas
+
+    val desiredCount = (eligible.size * liarRate.coerceIn(0.05f, 0.55f)).toInt().coerceAtLeast(1)
+    eligible.shuffle(random)
+    val count = desiredCount.coerceAtMost(eligible.size)
+    for (k in 0 until count) {
+      val idx = eligible[k]
+      val trueCount = adj[idx]
+      val maxAdj = topology.fillNeighbors(config, idx, buf)
+      // Never shift a 1 down to 0 so flood-fill blanks remain genuinely empty.
+      deltas[idx] = when {
+        trueCount <= 1 -> if (trueCount + 1 <= maxAdj) 1 else 0
+        trueCount >= maxAdj -> -1
+        else -> if (random.nextBoolean()) 1 else -1
+      }
+    }
+    return deltas
+  }
+
+  private fun buildCells(
+    total: Int,
+    mines: BooleanArray,
+    adj: IntArray,
+    deltas: IntArray? = null,
+  ): List<Cell> = List(total) { i ->
+    Cell(
+      isMine = mines[i],
+      adjacentMines = adj[i],
+      clueDelta = deltas?.get(i) ?: 0,
+    )
+  }
 
   fun reveal(
     cells: List<Cell>,
@@ -243,7 +294,8 @@ object MinesweeperEngine {
     topology: GridTopology = Square8Topology,
   ): MoveOutcome? {
     val center = cells.getOrNull(centerIndex) ?: return null
-    if (!center.isRevealed || center.adjacentMines <= 0) return null
+    val visibleClue = center.displayClue
+    if (!center.isRevealed || visibleClue <= 0) return null
 
     val buf = IntArray(topology.maxNeighbors)
     val nCount = topology.fillNeighbors(config, centerIndex, buf)
@@ -260,7 +312,7 @@ object MinesweeperEngine {
         targets.add(n)
       }
     }
-    if (flagOrDefusedCount != center.adjacentMines || targets.isEmpty()) return null
+    if (flagOrDefusedCount != visibleClue || targets.isEmpty()) return null
     return revealTargets(cells, config, targets, mode, livesRemaining, topology)
   }
 

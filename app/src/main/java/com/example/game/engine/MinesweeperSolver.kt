@@ -292,6 +292,59 @@ object MinesweeperSolver {
     return null
   }
 
+  /**
+   * Returns a strictly guaranteed hint for LIAR boards (non-zero clues shifted by ±1, 0 always honest)
+   * without peeking at hidden [Cell.clueDelta].
+   */
+  fun findLiarHint(
+    cells: List<Cell>,
+    config: BoardConfig,
+    topology: GridTopology = Square8Topology,
+  ): HintResult? {
+    val buf = IntArray(topology.maxNeighbors)
+    var firstMineHint: Int? = null
+    for (idx in cells.indices) {
+      val c = cells[idx]
+      if (!c.isRevealed) continue
+      val d = c.displayClue
+      val nCount = topology.fillNeighbors(config, idx, buf)
+      var placedFlags = 0
+      val unknowns = ArrayList<Int>(topology.maxNeighbors)
+      for (k in 0 until nCount) {
+        val n = buf[k]
+        val nc = cells[n]
+        if (nc.isDefused || nc.mark == CellMark.FLAG) placedFlags++
+        else if (!nc.isRevealed) unknowns.add(n)
+      }
+      if (unknowns.isEmpty()) continue
+      // 0 is never a liar; non-zero lies by at most ±1 so true count lies in [max(1, d-1), d+1].
+      val maxTrue = if (d == 0) 0 else d + 1
+      val minTrue = if (d <= 1) d else d - 1
+      if (placedFlags >= maxTrue) {
+        return HintResult(unknowns.first(), HintKind.SAFE)
+      }
+      if (minTrue - placedFlags >= unknowns.size && firstMineHint == null) {
+        firstMineHint = unknowns.first()
+      }
+    }
+    if (firstMineHint != null) return HintResult(firstMineHint, HintKind.MINE)
+
+    // Global exact minecount fallback (total board mines never lie).
+    var placedTotal = 0
+    val allUnknowns = ArrayList<Int>()
+    for (i in cells.indices) {
+      val c = cells[i]
+      if (c.isDefused || c.mark == CellMark.FLAG) placedTotal++
+      else if (!c.isRevealed) allUnknowns.add(i)
+    }
+    val globalRem = config.mines - placedTotal
+    if (allUnknowns.isNotEmpty()) {
+      if (globalRem == 0) return HintResult(allUnknowns.first(), HintKind.SAFE)
+      if (globalRem == allUnknowns.size) return HintResult(allUnknowns.first(), HintKind.MINE)
+    }
+    return null
+  }
+
   internal fun fillNeighbors(config: BoardConfig, index: Int, out: IntArray): Int =
     Square8Topology.fillNeighbors(config, index, out)
 }

@@ -36,14 +36,18 @@ import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Flaky
+import androidx.compose.material.icons.rounded.Hardware
 import androidx.compose.material.icons.rounded.Hexagon
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -179,6 +183,10 @@ private fun modeIcon(mode: GameMode): ImageVector = when (mode) {
   GameMode.TERRITORY -> Icons.Rounded.Public
   GameMode.HEX -> Icons.Rounded.Hexagon
   GameMode.MULTI_MINE -> Icons.Rounded.Layers
+  GameMode.LIAR -> Icons.Rounded.Flaky
+  GameMode.KNIGHT -> Icons.Rounded.AltRoute
+  GameMode.SEISMIC -> Icons.Rounded.Vibration
+  GameMode.DELVE -> Icons.Rounded.Hardware
 }
 
 @Composable
@@ -214,8 +222,13 @@ fun ModesDialog(
         GameMode.HEX,
         GameMode.MULTI_MINE,
       ),
+      str(R.string.mode_group_rule_bending) to listOf(
+        GameMode.LIAR,
+        GameMode.KNIGHT,
+      ),
       str(R.string.mode_group_challenge) to listOf(GameMode.TIMED, GameMode.LIVES, GameMode.ENDLESS),
       str(R.string.mode_group_versus) to listOf(GameMode.BOT_DUEL, GameMode.TERRITORY),
+      str(R.string.mode_group_exclusive) to listOf(GameMode.SEISMIC, GameMode.DELVE),
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       modeGroups.forEachIndexed { groupIdx, (groupTitle, items) ->
@@ -279,7 +292,7 @@ fun ModesDialog(
       modifier = Modifier.padding(top = 10.dp, bottom = 14.dp, start = 4.dp, end = 4.dp),
     )
 
-    if (selectedMode != GameMode.ENDLESS) {
+    if (selectedMode != GameMode.ENDLESS && selectedMode != GameMode.DELVE) {
       val baseDiffs = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
       val allowCustom = selectedMode == GameMode.CLASSIC
       if (!allowCustom && selectedDiff == Difficulty.CUSTOM) {
@@ -607,6 +620,7 @@ fun StatsDialog(
   bestDuelScore: Int,
   territoryWins: Int,
   territoryBestDominance: Int,
+  delveBestFloor: Int,
   onRequestClear: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -614,7 +628,7 @@ fun StatsDialog(
     title = str(R.string.action_stats),
     onDismiss = onDismiss,
   ) {
-    if (stats.isEmpty() && bestWave == 0 && bestDuelScore == 0 && territoryBestDominance == 0 && territoryWins == 0) {
+    if (stats.isEmpty() && bestWave == 0 && bestDuelScore == 0 && territoryBestDominance == 0 && territoryWins == 0 && delveBestFloor == 0) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -733,7 +747,42 @@ fun StatsDialog(
         }
       }
 
-      GameMode.entries.filter { it != GameMode.ENDLESS && it != GameMode.BOT_DUEL && it != GameMode.TERRITORY }.forEach { mode ->
+      if (delveBestFloor > 0) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ShellSurface2)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text(
+              text = str(GameMode.DELVE.titleRes()),
+              style = MaterialTheme.typography.titleSmall,
+              color = ShellWarning,
+            )
+            Text(
+              text = str(R.string.stats_delve_best_floor),
+              style = MaterialTheme.typography.bodySmall,
+              color = ShellTextSecondary,
+            )
+          }
+          Text(
+            text = str(R.string.delve_floor_short, delveBestFloor),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = ShellWarning,
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+      }
+
+      GameMode.entries.filter {
+        it != GameMode.ENDLESS && it != GameMode.BOT_DUEL && it != GameMode.TERRITORY && it != GameMode.DELVE
+      }.forEach { mode ->
         val modeEntries = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)
           .mapNotNull { diff -> stats[GamePreferencesRepository.statKey(mode, diff)] }
         if (modeEntries.isNotEmpty()) {
@@ -1246,6 +1295,16 @@ fun ResultSummaryDialog(
           text = str(R.string.status_wave_record, bestWave),
           style = MaterialTheme.typography.bodySmall,
           color = ShellTextSecondary,
+        )
+      }
+      if (game.mode == GameMode.LIAR) {
+        val liarCount = game.cells.count { !it.isMine && it.isLiarClue }
+        Spacer(Modifier.height(4.dp))
+        Text(
+          text = str(R.string.status_liar_summary, liarCount),
+          style = MaterialTheme.typography.bodySmall,
+          color = ShellWarning,
+          textAlign = TextAlign.Center,
         )
       }
 

@@ -58,6 +58,7 @@ data class PersistedData(
   val bestDuelScore: Int = 0,
   val territoryWins: Int = 0,
   val territoryBestDominance: Int = 0,
+  val delveBestFloor: Int = 0,
 )
 
 class GamePreferencesRepository(private val context: Context) {
@@ -86,6 +87,7 @@ class GamePreferencesRepository(private val context: Context) {
     val BEST_DUEL_SCORE = intPreferencesKey("best_duel_score")
     val TERRITORY_WINS = intPreferencesKey("territory_wins")
     val TERRITORY_BEST_DOM = intPreferencesKey("territory_best_dominance")
+    val DELVE_BEST_FLOOR = intPreferencesKey("delve_best_floor")
 
     fun playedKey(statKey: String) = intPreferencesKey("stat_played_$statKey")
     fun wonKey(statKey: String) = intPreferencesKey("stat_won_$statKey")
@@ -123,7 +125,7 @@ class GamePreferencesRepository(private val context: Context) {
 
     val statsMap = LinkedHashMap<String, ModeStats>()
     for (mode in GameMode.entries) {
-      if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY) continue
+      if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY || mode == GameMode.DELVE) continue
       for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
         val key = statKey(mode, diff)
         val played = prefs[Keys.playedKey(key)] ?: 0
@@ -142,6 +144,7 @@ class GamePreferencesRepository(private val context: Context) {
       bestDuelScore = prefs[Keys.BEST_DUEL_SCORE] ?: 0,
       territoryWins = prefs[Keys.TERRITORY_WINS] ?: 0,
       territoryBestDominance = prefs[Keys.TERRITORY_BEST_DOM] ?: 0,
+      delveBestFloor = prefs[Keys.DELVE_BEST_FLOOR] ?: 0,
     )
   }
 
@@ -261,10 +264,22 @@ class GamePreferencesRepository(private val context: Context) {
     return isNewRecord
   }
 
+  suspend fun recordDelveBestFloor(floor: Int): Boolean {
+    var isNewRecord = false
+    context.gameDataStore.edit { prefs ->
+      val prev = prefs[Keys.DELVE_BEST_FLOOR] ?: 0
+      if (floor > prev) {
+        prefs[Keys.DELVE_BEST_FLOOR] = floor
+        isNewRecord = true
+      }
+    }
+    return isNewRecord
+  }
+
   suspend fun clearAllStats() {
     context.gameDataStore.edit { prefs ->
       for (mode in GameMode.entries) {
-        if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY) continue
+        if (mode == GameMode.ENDLESS || mode == GameMode.BOT_DUEL || mode == GameMode.TERRITORY || mode == GameMode.DELVE) continue
         for (diff in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) {
           val key = statKey(mode, diff)
           prefs.remove(Keys.playedKey(key))
@@ -276,6 +291,7 @@ class GamePreferencesRepository(private val context: Context) {
       prefs.remove(Keys.BEST_DUEL_SCORE)
       prefs.remove(Keys.TERRITORY_WINS)
       prefs.remove(Keys.TERRITORY_BEST_DOM)
+      prefs.remove(Keys.DELVE_BEST_FLOOR)
     }
   }
 

@@ -86,6 +86,8 @@ internal fun DrawScope.drawMinesweeperTile(
   numberPaint: Paint,
   numberTypeface: Typeface,
   territory: TerritoryTileOverlay? = null,
+  showLiarReveal: Boolean = false,
+  isSeismicChanged: Boolean = false,
 ) {
   val alt = (row + col) % 2 == 1
   val size = Size(tileSize, tileSize)
@@ -139,14 +141,50 @@ internal fun DrawScope.drawMinesweeperTile(
       if (cell.effectiveMineCount > 1) {
         drawStackCountBadge(topLeft, tileSize, cell.effectiveMineCount, texture.explodedBg, Color.White, numberPaint, numberTypeface)
       }
-    } else if (cell.adjacentMines > 0) {
+    } else if (cell.displayClue > 0) {
       drawNumberGlyph(
-        text = cell.adjacentMines.toString(),
+        text = cell.displayClue.toString(),
         topLeft = topLeft,
         tileSize = tileSize,
-        color = texture.numberColor(cell.adjacentMines),
+        color = texture.numberColor(cell.displayClue),
         paint = numberPaint,
         typeface = numberTypeface,
+      )
+      if (showLiarReveal && cell.isLiarClue) {
+        val badgeR = (tileSize * 0.14f).coerceIn(3f, 7f)
+        val bx = topLeft.x + tileSize - badgeR - (tileSize * 0.08f).coerceAtLeast(1.5f)
+        val by = topLeft.y + badgeR + (tileSize * 0.08f).coerceAtLeast(1.5f)
+        drawCircle(color = texture.wrongFlagColor, radius = badgeR, center = Offset(bx, by))
+        drawLine(
+          color = Color.White,
+          start = Offset(bx - badgeR * 0.45f, by),
+          end = Offset(bx + badgeR * 0.45f, by),
+          strokeWidth = (badgeR * 0.3f).coerceAtLeast(1.1f),
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = Color.White,
+          start = Offset(bx, by - badgeR * 0.45f),
+          end = Offset(bx, by + badgeR * 0.45f),
+          strokeWidth = (badgeR * 0.3f).coerceAtLeast(1.1f),
+          cap = StrokeCap.Round,
+        )
+      }
+    }
+    if (isSeismicChanged) {
+      val marker = (tileSize * 0.24f).coerceIn(4.5f, 11f)
+      val tri = Path().apply {
+        moveTo(topLeft.x + tileSize - marker, topLeft.y)
+        lineTo(topLeft.x + tileSize, topLeft.y)
+        lineTo(topLeft.x + tileSize, topLeft.y + marker)
+        close()
+      }
+      drawPath(path = tri, color = Color(0xFFE3B341))
+      drawRect(
+        color = Color(0xFFE3B341).copy(alpha = 0.85f),
+        topLeft = Offset(topLeft.x + 1f, topLeft.y + 1f),
+        size = Size((tileSize - 2f).coerceAtLeast(1f), (tileSize - 2f).coerceAtLeast(1f)),
+        style = Stroke(width = (tileSize * 0.06f).coerceIn(1.4f, 2.8f)),
       )
     }
   } else {
@@ -554,10 +592,17 @@ private fun DrawScope.drawCraterScars(topLeft: Offset, tileSize: Float, color: C
 private fun DrawScope.drawRadarMarker(topLeft: Offset, tileSize: Float, color: Color) {
   val cx = topLeft.x + tileSize * 0.5f
   val cy = topLeft.y + tileSize * 0.5f
-  val r = tileSize * 0.34f
-  val sw = (tileSize * 0.08f).coerceIn(1.6f, 3.2f)
+  val r = tileSize * 0.31f
+  val sw = (tileSize * 0.075f).coerceIn(1.5f, 3f)
+  val tickOuter = r * 1.28f
+  val tickInner = r * 0.72f
+  drawCircle(color = color.copy(alpha = 0.16f), radius = r * 1.05f, center = Offset(cx, cy))
   drawCircle(color = color, radius = r, center = Offset(cx, cy), style = Stroke(width = sw))
-  drawCircle(color = color, radius = r * 0.32f, center = Offset(cx, cy))
+  drawCircle(color = color, radius = r * 0.26f, center = Offset(cx, cy))
+  drawLine(color, Offset(cx - tickOuter, cy), Offset(cx - tickInner, cy), sw, StrokeCap.Round)
+  drawLine(color, Offset(cx + tickInner, cy), Offset(cx + tickOuter, cy), sw, StrokeCap.Round)
+  drawLine(color, Offset(cx, cy - tickOuter), Offset(cx, cy - tickInner), sw, StrokeCap.Round)
+  drawLine(color, Offset(cx, cy + tickInner), Offset(cx, cy + tickOuter), sw, StrokeCap.Round)
 }
 
 
@@ -630,12 +675,12 @@ internal fun DrawScope.drawHexTile(
     )
     if (cell.isMine) {
       drawMineGlyph(glyphTopLeft, glyphSize, texture, exploded = cell.isExploded)
-    } else if (cell.adjacentMines > 0) {
+    } else if (cell.displayClue > 0) {
       drawNumberGlyph(
-        text = cell.adjacentMines.toString(),
+        text = cell.displayClue.toString(),
         topLeft = glyphTopLeft,
         tileSize = glyphSize,
-        color = texture.numberColor(cell.adjacentMines),
+        color = texture.numberColor(cell.displayClue),
         paint = numberPaint,
         typeface = numberTypeface,
       )
