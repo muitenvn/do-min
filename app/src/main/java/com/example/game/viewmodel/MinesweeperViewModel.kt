@@ -916,7 +916,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
           state.copy(
             game = state.game.copy(
               firstClickDone = true,
-              noGuessVerified = false,
+              noGuessVerified = generated.verifiedNoGuess,
               phase = GamePhase.PLAYING,
             ),
             duelState = BotDuelState(
@@ -947,9 +947,11 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
             ),
           )
         }
-        startTimerIfNeeded()
         applyMoveOutcome(outcome)
-        startDuelLoop()
+        if (_uiState.value.duelState?.matchEnded != true && _uiState.value.game.phase == GamePhase.PLAYING) {
+          startTimerIfNeeded()
+          startDuelLoop()
+        }
       } else {
         _uiState.update { state ->
           state.copy(
@@ -1067,7 +1069,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         else -> sound.playReveal()
       }
     }
-    var bothDead = false
+    var shouldEnd = false
     _uiState.update { state ->
       val g = state.game
       val duel = state.duelState ?: return@update state
@@ -1095,7 +1097,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         playerStatus = nextStatus,
         playerRatePerSec = nextRate,
       )
-      bothDead = nextDuel.playerStatus == DuelSideStatus.DEAD_MINE && nextDuel.botStatus == DuelSideStatus.DEAD_MINE
+      shouldEnd = DuelScoring.shouldEndMatch(nextDuel.playerStatus, nextDuel.botStatus)
       val fxEnabled = state.settings.explosionFxLevel != ExplosionFxLevel.OFF
       val nextExplosion = if (outcome.hitMine && fxEnabled) {
         buildMineExplosionEvent(
@@ -1127,7 +1129,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         explosionEvent = nextExplosion,
       )
     }
-    if (bothDead) {
+    if (shouldEnd) {
       finishDuelMatch()
     }
   }
@@ -1220,10 +1222,10 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
         val dt = tickMs / 1000.0
         val nextPlayerScore = duel.playerScore + pRate * dt
         val nextBotScore = duel.botScore + bRate * dt
-        val bothDead = duel.playerStatus == DuelSideStatus.DEAD_MINE && nextBotStatus == DuelSideStatus.DEAD_MINE
-
+        var shouldEnd = false
         _uiState.update { state ->
           val curDuel = state.duelState ?: return@update state
+          shouldEnd = DuelScoring.shouldEndMatch(curDuel.playerStatus, nextBotStatus)
           state.copy(
             duelState = curDuel.copy(
               playerScore = nextPlayerScore,
@@ -1241,7 +1243,7 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
           )
         }
 
-        if (bothDead) {
+        if (shouldEnd) {
           finishDuelMatch()
           break
         }
@@ -1737,22 +1739,14 @@ class MinesweeperViewModel(application: Application) : AndroidViewModel(applicat
 
         val tickedFactions = t.factions.map { f ->
           var nextRadarMs = f.radarProgressMs
-          if (f.factoryCount > 0) {
+          if (f.isPlayer && f.factoryCount > 0) {
             nextRadarMs += tickMs * f.factoryCount
             if (nextRadarMs >= TerritoryEngine.RADAR_INTERVAL_MS) {
               nextRadarMs = 0L
-              if (f.isPlayer) {
-                val mineIdx = TerritoryEngine.findRadarTarget(g.cells, t.owners, nextRadarMarks, g.config, f.id)
-                if (mineIdx >= 0) {
-                  nextRadarMarks = nextRadarMarks + mineIdx
-                  playerRadarPinged = true
-                }
-              } else {
-                val botKnown = territoryBotKnownMinesById[f.id.coerceIn(0, 3)]
-                val mineIdx = TerritoryEngine.findRadarTarget(g.cells, t.owners, botKnown, g.config, f.id)
-                if (mineIdx >= 0) {
-                  botKnown.add(mineIdx)
-                }
+              val mineIdx = TerritoryEngine.findRadarTarget(g.cells, t.owners, nextRadarMarks, g.config, f.id)
+              if (mineIdx >= 0) {
+                nextRadarMarks = nextRadarMarks + mineIdx
+                playerRadarPinged = true
               }
             }
           }

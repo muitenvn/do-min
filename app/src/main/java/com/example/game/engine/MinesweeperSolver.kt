@@ -129,6 +129,8 @@ object MinesweeperSolver {
     cells: List<Cell>,
     config: BoardConfig,
     topology: GridTopology = Square8Topology,
+    allowSubset: Boolean = true,
+    allowGlobalMinecount: Boolean = true,
   ): HintResult? {
     val total = config.totalCells
     val deduction = findNextDeduction(
@@ -137,6 +139,7 @@ object MinesweeperSolver {
       isKnownMine = { cells[it].isDefused || cells[it].mark == CellMark.FLAG },
       adjacentOf = { cells[it].adjacentMines },
       topology = topology,
+      allowSubset = allowSubset,
     )
     // Prefer revealing a safe tile, otherwise point out a guaranteed mine
     deduction.safe.firstOrNull { !cells[it].isRevealed && cells[it].mark != CellMark.FLAG }?.let {
@@ -145,6 +148,8 @@ object MinesweeperSolver {
     deduction.mines.firstOrNull { !cells[it].isRevealed && !cells[it].isDefused && cells[it].mark != CellMark.FLAG }?.let {
       return HintResult(index = it, kind = HintKind.MINE)
     }
+
+    if (!allowGlobalMinecount) return null
 
     // Fallback minecount deduction when user flagged everything correctly
     var hidden = 0
@@ -177,6 +182,7 @@ object MinesweeperSolver {
     isKnownMine: (Int) -> Boolean,
     adjacentOf: (Int) -> Int,
     topology: GridTopology = Square8Topology,
+    allowSubset: Boolean = true,
   ): Deduction {
     val total = config.totalCells
     val safe = LinkedHashSet<Int>()
@@ -215,7 +221,7 @@ object MinesweeperSolver {
       }
     }
 
-    if (safe.isNotEmpty() || mines.isNotEmpty()) {
+    if (safe.isNotEmpty() || mines.isNotEmpty() || !allowSubset) {
       return Deduction(safe, mines)
     }
 

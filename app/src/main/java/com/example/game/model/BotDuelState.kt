@@ -57,6 +57,9 @@ object DuelScoring {
     return if (status == DuelSideStatus.CLEARED) base * 2.0 else base
   }
 
+  fun shouldEndMatch(playerStatus: DuelSideStatus, botStatus: DuelSideStatus): Boolean =
+    playerStatus != DuelSideStatus.ALIVE && botStatus != DuelSideStatus.ALIVE
+
   fun determineWinner(playerScore: Double, botScore: Double): DuelWinner {
     val p = playerScore.roundToInt()
     val b = botScore.roundToInt()

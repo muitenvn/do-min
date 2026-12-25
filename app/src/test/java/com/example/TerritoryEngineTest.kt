@@ -405,4 +405,47 @@ class TerritoryEngineTest {
     assertEquals(com.example.game.model.HintKind.SAFE, hint!!.kind)
     assertTrue(hint.index in setOf(1, 4, 5))
   }
+
+  @Test
+  fun territoryBotIgnoresHiddenMineLayoutAndUsesOnlyVisibleClues() {
+    val config = BoardConfig(rows = 4, cols = 4, mines = 3)
+    val boardA = MutableList(16) { i ->
+      when (i) {
+        0 -> Cell(isRevealed = true, adjacentMines = 1)
+        1 -> Cell(isRevealed = true, adjacentMines = 1)
+        4 -> Cell(isMine = true, adjacentMines = 6)
+        5 -> Cell(isMine = false, adjacentMines = 7)
+        else -> Cell(isMine = i % 2 == 0, adjacentMines = i % 5)
+      }
+    }
+    val boardB = boardA.map { c ->
+      if (c.isRevealed) c else c.copy(isMine = !c.isMine, mineCount = if (!c.isMine) 2 else 0, adjacentMines = 8)
+    }
+    val owners = MutableList(16) { FactionIds.NEUTRAL }.apply {
+      this[0] = FactionIds.BOT_1
+      this[1] = FactionIds.BOT_1
+    }
+    val buildings = List(16) { BuildingType.NONE }
+
+    for (diff in BotDifficulty.entries) {
+      val faction = FactionState(id = FactionIds.BOT_1, isPlayer = false, difficulty = diff, resources = 0.0)
+      for (seed in 0L..12L) {
+        val a = TerritoryEngine.chooseBotAction(boardA, owners, buildings, config, faction, Random(seed))
+        val b = TerritoryEngine.chooseBotAction(boardB, owners, buildings, config, faction, Random(seed))
+        assertEquals("Territory bot $diff seed $seed must ignore hidden layout", a, b)
+      }
+    }
+  }
+
+  @Test
+  fun territoryBotIntervalsScaleBalancedAcrossDifficulties() {
+    val easy = TerritoryEngine.moveIntervalMs(BotDifficulty.EASY, Random(0L))
+    val medium = TerritoryEngine.moveIntervalMs(BotDifficulty.MEDIUM, Random(0L))
+    val hard = TerritoryEngine.moveIntervalMs(BotDifficulty.HARD, Random(0L))
+    assertTrue(easy > medium)
+    assertTrue(medium > hard)
+    assertTrue(hard >= 2200L)
+    assertTrue(medium >= 3500L)
+    assertTrue(easy >= 5200L)
+  }
 }

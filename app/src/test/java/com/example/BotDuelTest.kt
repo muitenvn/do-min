@@ -73,4 +73,63 @@ class BotDuelTest {
     assertFalse(AppUpdateChecker.isRemoteNewer("1.0", "v1.0.0"))
     assertFalse(AppUpdateChecker.isRemoteNewer("1.2.0", "v1.1.9"))
   }
+
+  @Test
+  fun duelEndsWheneverBothSidesFinish() {
+    assertTrue(DuelScoring.shouldEndMatch(DuelSideStatus.DEAD_MINE, DuelSideStatus.DEAD_MINE))
+    assertTrue(DuelScoring.shouldEndMatch(DuelSideStatus.CLEARED, DuelSideStatus.DEAD_MINE))
+    assertTrue(DuelScoring.shouldEndMatch(DuelSideStatus.DEAD_MINE, DuelSideStatus.CLEARED))
+    assertTrue(DuelScoring.shouldEndMatch(DuelSideStatus.CLEARED, DuelSideStatus.CLEARED))
+
+    assertFalse(DuelScoring.shouldEndMatch(DuelSideStatus.ALIVE, DuelSideStatus.ALIVE))
+    assertFalse(DuelScoring.shouldEndMatch(DuelSideStatus.CLEARED, DuelSideStatus.ALIVE))
+    assertFalse(DuelScoring.shouldEndMatch(DuelSideStatus.ALIVE, DuelSideStatus.DEAD_MINE))
+  }
+
+  @Test
+  fun botAiIgnoresHiddenMineLayoutAndUsesOnlyVisibleClues() {
+    val config = BoardConfig(rows = 4, cols = 4, mines = 2)
+    val boardA = listOf(
+      Cell(isRevealed = true, adjacentMines = 1),
+      Cell(isRevealed = true, adjacentMines = 1),
+      Cell(isMine = true, adjacentMines = 9),
+      Cell(isMine = false, adjacentMines = 5),
+      Cell(isRevealed = true, adjacentMines = 0),
+      Cell(isRevealed = true, adjacentMines = 1),
+      Cell(isMine = false, adjacentMines = 3),
+      Cell(isMine = true, adjacentMines = 7),
+      Cell(isRevealed = true, adjacentMines = 0),
+      Cell(isRevealed = true, adjacentMines = 0),
+      Cell(isRevealed = true, adjacentMines = 1),
+      Cell(isMine = false, adjacentMines = 2),
+      Cell(isRevealed = true, adjacentMines = 0),
+      Cell(isRevealed = true, adjacentMines = 0),
+      Cell(isRevealed = true, adjacentMines = 1),
+      Cell(isMine = false, adjacentMines = 4),
+    )
+    // Flip hidden mines/counts without touching a single revealed clue
+    val boardB = boardA.map { c ->
+      if (c.isRevealed) c else c.copy(isMine = !c.isMine, mineCount = if (!c.isMine) 3 else 0, adjacentMines = 8)
+    }
+
+    for (diff in BotDifficulty.entries) {
+      for (seed in 0L..12L) {
+        val actionA = BotAi.nextAction(boardA, config, diff, Random(seed))
+        val actionB = BotAi.nextAction(boardB, config, diff, Random(seed))
+        assertEquals("Diff $diff seed $seed must ignore hidden layout", actionA, actionB)
+      }
+    }
+  }
+
+  @Test
+  fun botDifficultyMoveIntervalsScaleCalmly() {
+    val easy = BotAi.moveIntervalMs(BotDifficulty.EASY, Random(0L))
+    val medium = BotAi.moveIntervalMs(BotDifficulty.MEDIUM, Random(0L))
+    val hard = BotAi.moveIntervalMs(BotDifficulty.HARD, Random(0L))
+    assertTrue(easy > medium)
+    assertTrue(medium > hard)
+    assertTrue(hard >= 1250L)
+    assertTrue(medium >= 2100L)
+    assertTrue(easy >= 3200L)
+  }
 }

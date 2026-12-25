@@ -572,19 +572,20 @@ object TerritoryEngine {
     faction: FactionState,
     random: Random = Random.Default,
   ): TerritoryBotAction? {
+    val visibleCells = BotAi.sanitizeVisibleCellsForBot(cells)
     val diff = faction.difficulty ?: BotDifficulty.MEDIUM
 
     // First consider constructing a building when economy allows
     val emptyOwned = ArrayList<Int>()
     for (i in owners.indices) {
-      if (owners[i] == faction.id && buildings[i] == BuildingType.NONE && cells[i].isRevealed && !cells[i].isMine) {
+      if (owners[i] == faction.id && buildings[i] == BuildingType.NONE && visibleCells[i].isRevealed) {
         emptyOwned.add(i)
       }
     }
     val buildChance = when (diff) {
-      BotDifficulty.EASY -> 0.25f
-      BotDifficulty.MEDIUM -> 0.45f
-      BotDifficulty.HARD -> 0.65f
+      BotDifficulty.EASY -> 0.18f
+      BotDifficulty.MEDIUM -> 0.34f
+      BotDifficulty.HARD -> 0.52f
     }
     if (emptyOwned.isNotEmpty() && random.nextFloat() < buildChance) {
       val desired = when {
@@ -612,7 +613,7 @@ object TerritoryEngine {
       val nCount = Square8Topology.fillNeighbors(config, i, buf)
       for (k in 0 until nCount) {
         val n = buf[k]
-        val c = cells[n]
+        val c = visibleCells[n]
         if (!c.isRevealed && !c.isDefused && c.mark != CellMark.FLAG) {
           frontierSet.add(n)
         }
@@ -620,12 +621,13 @@ object TerritoryEngine {
     }
 
     val skipLogicChance = when (diff) {
-      BotDifficulty.EASY -> 0.40f
-      BotDifficulty.MEDIUM -> 0.18f
-      BotDifficulty.HARD -> 0f
+      BotDifficulty.EASY -> 0.50f
+      BotDifficulty.MEDIUM -> 0.25f
+      BotDifficulty.HARD -> 0.06f
     }
+    val allowSubset = diff == BotDifficulty.HARD
     if (frontierSet.isNotEmpty() && random.nextFloat() >= skipLogicChance) {
-      val hint = findFrontierHint(cells, owners, config, faction.id, frontierSet)
+      val hint = findFrontierHint(visibleCells, owners, config, faction.id, frontierSet, allowSubset = allowSubset)
       if (hint != null) {
         return when (hint.kind) {
           HintKind.SAFE -> TerritoryBotAction.Reveal(hint.index)
@@ -635,7 +637,7 @@ object TerritoryEngine {
     }
 
     val pool = if (frontierSet.isNotEmpty()) frontierSet.toList() else {
-      cells.indices.filter { !cells[it].isRevealed && !cells[it].isDefused && cells[it].mark != CellMark.FLAG }
+      visibleCells.indices.filter { !visibleCells[it].isRevealed && !visibleCells[it].isDefused && visibleCells[it].mark != CellMark.FLAG }
     }
     if (pool.isEmpty()) return null
     return TerritoryBotAction.Reveal(pool[random.nextInt(pool.size)])
@@ -678,6 +680,7 @@ object TerritoryEngine {
     config: BoardConfig,
     factionId: Int,
     frontierSet: Set<Int>,
+    allowSubset: Boolean = true,
   ): com.example.game.model.HintResult? {
     if (frontierSet.isEmpty()) return null
     val buf = IntArray(Square8Topology.maxNeighbors)
@@ -687,7 +690,7 @@ object TerritoryEngine {
     for (i in owners.indices) {
       if (owners[i] != factionId) continue
       val c = cells[i]
-      if (!c.isRevealed || c.isMine || c.adjacentMines < 0) continue
+      if (!c.isRevealed || c.adjacentMines < 0) continue
       val nCount = Square8Topology.fillNeighbors(config, i, buf)
       var flagged = 0
       val unknowns = ArrayList<Int>(nCount)
@@ -713,6 +716,8 @@ object TerritoryEngine {
         constraints.add(LocalConstraint(unknowns.toIntArray(), rem))
       }
     }
+
+    if (!allowSubset) return null
 
     // Simple subset subtraction between pairs of this bot's own frontier clues
     for (aIdx in constraints.indices) {
@@ -811,8 +816,8 @@ object TerritoryEngine {
   }
 
   fun moveIntervalMs(difficulty: BotDifficulty, random: Random = Random.Default): Long = when (difficulty) {
-    BotDifficulty.EASY -> 3600L + random.nextLong(1200L)
-    BotDifficulty.MEDIUM -> 2400L + random.nextLong(900L)
-    BotDifficulty.HARD -> 1500L + random.nextLong(550L)
+    BotDifficulty.EASY -> 5200L + random.nextLong(1600L)
+    BotDifficulty.MEDIUM -> 3500L + random.nextLong(1200L)
+    BotDifficulty.HARD -> 2200L + random.nextLong(800L)
   }
 }
